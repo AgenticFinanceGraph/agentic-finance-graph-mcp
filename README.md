@@ -65,10 +65,10 @@ docker run -i --rm afg-mcp
 | `agent_independence` | Whether an agent's rank rests on demand outside its own operator set: the seed-based best-path score, its L9 support under the published and the operator-set-aware rule, the inflation ratio, and the size of its operator set |
 | `ladder_dynamics` | How ranked agents end (cumulative incidence of drained, abandoned, dormant with numbers at risk), the drain ratio per launch platform with intervals, the day-to-day transition matrix, and the landmark re-check of the survival figures |
 | `verify_sum_log` | The skeptical client: verifies the Ed25519 signature on the Merkle-sum head over every counted payment, climbs one agent's proof to the root and the total, reports what changed since the head you kept, and verifies the statement log's signed head and consistency proof |
-| `agent_pattern` | Advisory since 1 Nov 2026 (shadow from 16 Oct): is the agent's newest counted payment in character for it ([`behaviour.out_of_character.v2`](https://agenticfinancegraph.com/def/behaviour.out_of_character.v2)): level none / notable / major with the reasons that fired, how many of its last 30 days of payments scored, and the market's rates. A level is a pattern for a human to read, never a verdict; nothing is blocked from it |
-| `payee_facts` | Nine measured facts about an address an agent is about to pay ([`payee.facts.v2`](https://agenticfinancegraph.com/def/payee.facts.v2)): code kind and any known sweeper delegate, relay shape, swaps into unfreezable assets, who funds it and where it exits, claim-on-proof selectors, issuer freeze, how many registered agents pay it, the dispersion of prices paid into it, and the paying agent's own history of oversize payments; with the paying agent and the amount, whether it is a never-paid destination at a new size or a look-alike of an address in the agent's history. Each fact carries value, evidence, method and time; an unavailable channel is said, never guessed |
+| `agent_pattern` | Advisory since 1 Nov 2026 (shadow from 16 Oct): is the agent's newest counted payment in character for it ([`behaviour.out_of_character.v6`](https://agenticfinancegraph.com/def/behaviour.out_of_character.v6): the score of v3, and a wallet's own exchange, bridge to its own address or deposit into its own position reads none): level none / notable / major with the reasons that fired, how many of its last 30 days of payments scored, and the market's rates. A level is a pattern for a human to read, never a verdict; nothing is blocked from it |
+| `payee_facts` | Twelve measured facts about an address an agent or any wallet is about to pay ([`payee.facts.v5`](https://agenticfinancegraph.com/def/payee.facts.v5)): whether the address itself is a planted look-alike copy (by our list of planted copies, and by the code of its account), code kind and any known sweeper delegate, relay shape, swaps into unfreezable assets, who funds it and where it exits, claim-on-proof selectors, issuer freeze, how many registered agents pay it, the dispersion of prices paid into it, and the paying agent's own history of oversize payments; with the paying agent, or any Base wallet as `payer`, whether it is a look-alike of an address that payer already paid (a contract that three or more other agents pay is not read as one), and with the amount whether it is a never-paid destination at a new size. Each fact carries value, evidence, method and time; an unavailable channel is said, never guessed |
 | `gate_check` | Advisory since 1 Nov 2026 (log-only from 16 Oct): can this agent pay this address, now, this much? The payee facts, the agent's own context from our ledger (past-only, never from the caller), the out-of-character level of the payment, and a decision under a policy in the AP2 mandate vocabulary (`allowed_payees`, `amount_range`, `budget`, `agent_recurrence`, `execution_date`; ours: `new_payee`, `refuse_conditions`, `signal`) — block / warn / log / allow with every reason, recorded. Unknown constraints fail closed. Named policies: `log-only` (default), `balanced`, `recommended`, `recommended-v3`, `strict`. We never block anything; your client decides, and decides its own fail mode |
-| `agent_pass` | The Agent Pass ([`agent.pass.v2`](https://agenticfinancegraph.com/def/agent.pass.v2)): eight checks on an agent at one moment, valid three hours — level L7+, no open harm-kind incident, a counted payment in 30 days, newest payment in character, no issuer freeze, no unlimited approval to a plain key, no harm-kind incident in 90 days, a month in character. Holds or not, what failed, what could not be checked (listed, never written as 0), the issuer's public key. Shadow: unsigned until the shadow is lifted. It never says safe, verified or trusted |
+| `agent_pass` | The Agent Pass ([`agent.pass.v3`](https://agenticfinancegraph.com/def/agent.pass.v3)): eight checks on an agent at one moment, valid three hours — level L7+, no open harm-kind incident, a counted payment in 30 days, newest payment in character, no issuer freeze, no unlimited approval to a plain key, no harm-kind incident in 90 days, a month in character. Holds or not, what failed, what could not be checked (listed, never written as 0), the issuer's public key. Signed with Ed25519 since 24 Oct 2026 (the key is at `/.well-known/afg-pass-keys.json`). It never says safe, verified or trusted |
 | `blast_radius` | What a stolen key would move at one block ([`agent.blast_radius.v1`](https://agenticfinancegraph.com/def/agent.blast_radius.v1)): priced balances and ETH, the EIP-7702 delegate and any known sweeper family, open allowances confirmed on chain and capped at the balance. Agents at L8 or above, read every six hours |
 | `canary_register`, `canary_status` | For signed-in operators (send `Authorization: Bearer <Desk session>` with the request): register the public part of a decoy you planted (a bait key that never holds a balance, an address, a URL hash, an API-key hash, a tool name, a paid resource) and read your canaries' state and fires ([`canary.trigger.v1`](https://agenticfinancegraph.com/def/canary.trigger.v1)). Private material is refused before validation; nothing about a plant is ever published |
 | `evidence_pack_quote` | Price and URL of a paid evidence pack (1 to 30 cents in USDC over x402); it does not pay. `precheck` (5 cents) is the routine check before you pay or hire an agent, and takes `payto`, the address you were given; `venue` (3 cents) says what one address is; `builders` (1 cent) lists the ERC-8021 Builder Codes on an agent's payments; `exit` (3 cents) lists the windows in which a new payee took most of an agent's outflow, whether it paid anyone after, and where the money went next (candidates under `drain.abandoned.v1`, never verdicts); `trace` (5 cents) follows an agent's exits live up to three hops, with each hop's label, kind, issuer freeze, swap out of a freezable token and Tron activity (`check.trace.v1`) |
@@ -109,7 +109,11 @@ npx -y agentic-finance-graph gate 45978 0x424b266c22509a9eb47bcb5b908f40c1157cc2
 npx -y agentic-finance-graph pass 57657
 npx -y agentic-finance-graph blast 57657
 npx -y agentic-finance-graph booksverify 57657 2026-10
+npx -y agentic-finance-graph planted 0x30a6d66a5dbd584275de09df4cda77721272641e
+npx -y agentic-finance-graph lookalike 0x30a6d66a5dbd584275de09df4cda77721272641e 0x30a6cb91000000000000000000000000aaaa641e
 ```
+
+`afg planted` asks the free check [`/api/planted`](https://agenticfinancegraph.com/integrate#planted) for one address or for up to 100: was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run. It needs no agent and no key, and the addresses asked are not stored. Exit code 0: none is planted; 2: at least one is; 3: an answer was incomplete; 1: the call failed. `afg lookalike <payee> <known,known,...>` makes the same comparison at home without any call: the first 3 and the last 4 hex characters of a different address on your own list. An unknown command now exits 1.
 
 ## The security layer (since 16 Oct 2026; advisory since 1 Nov 2026)
 
@@ -170,6 +174,33 @@ node bin/booksverify.mjs --selftest 57657 2026-10 # also shows that altered copi
 ```
 
 It checks the hash, the signature (key at `/.well-known/afg-pass-keys.json`), that the body equals the signed text, that the log leaf is built from this statement, the RFC 6962 inclusion proof under a signed head with that head's signature, and the Base anchor transaction read from a public node (`BASE_RPC`, default https://mainnet.base.org). The last two steps answer "not yet" until the next signed head (every three hours) and the next daily anchor (04:30 UTC).
+
+## A policy file for agent wallets (Open Wallet Standard)
+
+Wallets that follow the [Open Wallet Standard](https://github.com/open-wallet-standard/core)'s policy engine can run a program before every signature: the request goes in as JSON, `{"allow": true}` or `{"allow": false, "reason": "..."}` comes out, inside five seconds. `afg-ows-policy` (in this package, no dependencies) is such a program. Before the wallet signs on Base it reads who would be paid (the receiver of an x402 authorization, of a transfer, of a token transfer; the spender of a permit or an approval) and refuses when that address
+
+- looks like a different address on the wallet's own list (first 3 and last 4 characters; no call to anybody), or
+- was planted as a look-alike copy, or runs the code such copies run (one call to the free check `/api/planted`).
+
+```
+npm install -g agentic-finance-graph
+which afg-ows-policy        # the absolute path for the policy file
+```
+
+```json
+{
+  "id": "afg-planted-copy",
+  "name": "Refuse a planted look-alike address",
+  "version": 1,
+  "rules": [{ "type": "allowed_chains", "chain_ids": ["eip155:8453"] }],
+  "executable": "/usr/local/bin/afg-ows-policy",
+  "config": { "known_payees": ["0x4cd00e387622c35bddb9b4c962c136462338bc31"], "on_no_answer": "allow", "timeout_ms": 3500 }
+}
+```
+
+`on_no_answer` is your choice for the moment our service does not answer in time: `allow` (the default; the reason says so) or `deny`. The program always exits 0 with one line of JSON, because the engine reads anything else as a denial. Try it by hand: `echo '{"chain_id":"eip155:8453","request_type":"sign_typed_data","typed_data":{"raw_json":"{\"primaryType\":\"TransferWithAuthorization\",\"message\":{\"to\":\"0x30a6d66a5dbd584275de09df4cda77721272641e\"}}"}}' | afg-ows-policy`.
+
+What it cannot see: a payment inside a call to another contract (a multicall, a smart-account user operation, a router), a chain other than Base, and a copy that nobody has seen planted and whose account holds no known code. A yes is a measurement about an address, never a statement about who holds it; an allow is not a statement that the address is safe. The definition with its blind spots as numbers: [`payee.facts.v5`](https://agenticfinancegraph.com/def/payee.facts.v5).
 
 ## Works with your wallet
 
