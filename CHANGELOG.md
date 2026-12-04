@@ -1,6 +1,6 @@
 # Changelog
 
-## Server 1.11.0 and package 0.3.8 (not released yet)
+## Server 1.11.0 and package 0.3.8 — 27 November 2026
 
 - **The x402 Gate hook names a pinned policy.** When the owner of an agent's registration has pinned a policy to it (`gate.policy.pin.v1`), the Gate answers with the worse of the decision under the policy the hook asks with and the decision under the pinned policy. When the pin decides, the abort reason says so and gives the pin's reasons (the asked policy's reasons can be empty, for example under `log-only`). Each decision object passed to `log` carries `pin`, `decided_by`, `decision_asked`, `decision_pinned` and `pin_reasons` (`null` without a pin).
 - **Server 1.11.0:** `gate_check` answers under a pinned policy, with a receipt of version 3 (`gate.receipt.v3`); new route `GET /api/gate/pin?agent=<number>`. Nothing to install for MCP clients.
