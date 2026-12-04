@@ -1,5 +1,14 @@
 # Changelog
 
+## Server 1.13.1 and package 0.3.9 — 4 December 2026
+
+- **`afg-ows-policy`: a policy program for wallets that follow the Open Wallet Standard.** One request in as JSON, `{"allow": ...}` out, exit code 0, inside the engine's five seconds. On Base it reads who a signature would pay (an x402 authorization, a transfer, a token transfer, a permit, an approval) and refuses a planted look-alike copy: by the wallet's own list of payees without any call, and by one call to the free check `/api/planted`. When the service is silent the operator's `on_no_answer` decides (`allow` by default, with the reason). README has the policy file.
+- **`afg planted <address> [...]`** asks the same free check from the command line (1 to 100 addresses; exit 0, 2 or 3), and **`afg lookalike <payee> <known,...>`** makes the comparison at home with no call.
+- **An unknown command exits 1** (it printed the help and exited 0). The help lists every command.
+- **Server 1.13.0 and 1.13.1** (nothing to install for MCP clients): `payee_facts` takes `payer` (any Base wallet) and carries `planted_lookalike` and `planted_code`; the facts are read under [`payee.facts.v5`](https://agenticfinancegraph.com/def/payee.facts.v5): a contract that three or more other agents pay is not read as a look-alike, an address that three or more agents paid before its first plant is not read as a copy, and a copy planted by a tiny real transfer counts. New route `GET /api/planted?address=` (and `POST` for up to 100).
+- README: the rows of `agent_pattern` (v6), `payee_facts` (v5) and `agent_pass` (v3, signed) say what the server answers today.
+- 16 new tests for the policy program and 5 for the two commands (`npm test`: 71 tests).
+
 ## Server 1.11.0 and package 0.3.8 — 27 November 2026
 
 - **The x402 Gate hook names a pinned policy.** When the owner of an agent's registration has pinned a policy to it (`gate.policy.pin.v1`), the Gate answers with the worse of the decision under the policy the hook asks with and the decision under the pinned policy. When the pin decides, the abort reason says so and gives the pin's reasons (the asked policy's reasons can be empty, for example under `log-only`). Each decision object passed to `log` carries `pin`, `decided_by`, `decision_asked`, `decision_pinned` and `pin_reasons` (`null` without a pin).

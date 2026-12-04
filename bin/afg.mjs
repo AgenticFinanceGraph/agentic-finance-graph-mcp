@@ -17,8 +17,12 @@
    afg booksverify <agent> [period]  check an Agent Books statement (agent.books.v1) without trusting the server: hash, signature, log inclusion, Base anchor (exit 1 on failure);
                                      --id <books_id> checks a stored statement by the id at the end of its link, --file <json> a saved answer
    afg editioncheck <period>      a reader's check of a State of Agent Money edition (YYYY-MM or YYYY-Qn): its hash in the statement log, its registration figures re-derived from the registry at the period's blocks, its definitions (exit 1 on failure)
-   afg pattern <agent-id>         is the agent's newest payment in character for it (behaviour.out_of_character.v2, advisory)
-   afg facts <payee> [agent] [usd] nine measured facts about an address before paying it (payee.facts.v2)
+   afg pattern <agent-id>         is the agent's newest payment in character for it (behaviour.out_of_character.v6, advisory)
+   afg facts <payee> [agent] [usd] twelve measured facts about an address before paying it (payee.facts.v5)
+   afg planted <0xaddress> [...]  is this address a planted look-alike copy? For any wallet, no agent needed; up to 100 addresses
+                                  (exit 0: none is planted, 2: at least one is, 3: an answer was incomplete, 1: the call failed)
+   afg lookalike <payee> <0xknown,0xknown,...>  the same comparison at home, without any call: is <payee> a look-alike of a
+                                  DIFFERENT address on your own list (first 3 and last 4 hex characters)? exit 2 when it is
    afg gate <agent> <payee> <usd> [policy]   the Gate's decision under a named policy (advisory: recorded, never enforced by us)
    afg pass <agent-id>            the Agent Pass: eight checks at one moment, what held and what could not be checked
    afg blast <agent-id|0xwallet>  what a stolen key would move at one block (agent.blast_radius.v1)
@@ -39,7 +43,7 @@ import { runCli as booksVerify } from "./booksverify.mjs";
 
 const URL_ = process.env.AFG_MCP_URL || "https://agenticfinancegraph.com/mcp";
 const API_ = process.env.AFG_API_URL || URL_.replace(/\/mcp\/?$/, "");
-const VERSION = "0.3.8";
+const VERSION = "0.3.9";
 
 async function post(msg) {
   const r = await fetch(URL_, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "afg-cli/" + VERSION }, body: JSON.stringify(msg), signal: AbortSignal.timeout(30000) });
@@ -55,6 +59,32 @@ async function tool(name, args) {
   try { return JSON.parse(text); } catch { return text; }
 }
 const print = (x) => process.stdout.write(forTerminal(typeof x === "string" ? x : JSON.stringify(x, null, 2)) + "\n");
+
+async function postJson(path, body) {
+  const r = await fetch(API_ + path, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", "user-agent": "afg-cli/" + VERSION }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+  const t = await r.text();
+  try { return JSON.parse(t); } catch { throw new Error("unexpected answer from " + API_ + path + " (HTTP " + r.status + ")"); }
+}
+/* afg planted: the free check /api/planted. One address is a GET, several are one POST. */
+async function plantedCmd(list) {
+  const bad = list.filter((a) => !/^0x[0-9a-fA-F]{40}$/.test(a));
+  if (!list.length || bad.length || list.length > 100) throw new Error("usage: afg planted <0xaddress> [0xaddress ...]   (1 to 100 addresses on Base)");
+  const j = list.length === 1 ? await getJson("/api/planted?address=" + list[0]) : await postJson("/api/planted", { addresses: list });
+  if (!j || j.ok === false) throw new Error((j && j.error) || "no answer");
+  print(j);
+  const rows = list.length === 1 ? [j] : (j.results || []);
+  process.exitCode = rows.some((x) => x.planted === true) ? 2 : rows.some((x) => x.planted !== false) ? 3 : 0;
+}
+/* afg lookalike: no call. first 3 and last 4 hex characters equal, the addresses different. */
+function lookalikeCmd(payee, knownCsv) {
+  const known = String(knownCsv || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!/^0x[0-9a-fA-F]{40}$/.test(payee || "") || !known.length || known.some((a) => !/^0x[0-9a-fA-F]{40}$/.test(a))) throw new Error("usage: afg lookalike <payee 0x…> <0xknown,0xknown,...>");
+  const p = payee.toLowerCase().slice(2);
+  const twins = known.filter((a) => { const x = a.toLowerCase().slice(2); return x !== p && x.slice(0, 3) === p.slice(0, 3) && x.slice(-4) === p.slice(-4); });
+  print({ payee: payee.toLowerCase(), lookalike: twins.length > 0, of: twins.map((a) => a.toLowerCase()), on_your_list: known.some((a) => a.toLowerCase() === payee.toLowerCase()), compared: known.length,
+    reading: twins.length ? "This address has the first 3 and last 4 characters of a different address on your list. Compare all 40 characters." : "No address on your list shares its first 3 and last 4 characters with this one. That is all this says." });
+  process.exitCode = twins.length ? 2 : 0;
+}
 
 async function getJson(path) {
   const r = await fetch(API_ + path, { headers: { accept: "application/json", "user-agent": "afg-cli/" + VERSION }, signal: AbortSignal.timeout(30000) });
@@ -103,6 +133,7 @@ async function bridge() {
 }
 
 const [cmd, a1, a2, a3] = process.argv.slice(2);
+const HELP = "afg " + VERSION + " — Agentic Finance Graph from the command line\n\n  afg state | find <q> | agent <id> | ranked [n] [level] | detections [agent] [n]\n  afg def <id> | history <metric> [range] | since <metric> [window] | payers [address]\n  afg statement <id> | verify <id> | chaincheck <id> | logwatch [state-file] | quote <kind> <id> [payto]\n  afg booksverify <agent> [period] | editioncheck <YYYY-MM>\n  afg planted <0xaddress> [...] | lookalike <payee> <0xknown,...>\n    (is this address a planted look-alike copy: for any wallet, free; the second needs no call at all)\n  afg pattern <id> | facts <payee> [agent] [usd] | gate <agent> <payee> <usd> [policy] | pass <id> | blast <id|0xwallet>\n    (the security layer, advisory: measurements, never verdicts; nothing is blocked by us)\n  afg tools | mcp | --version\n\nData: " + URL_;
 try {
   switch (cmd) {
     case "state": { const s = await tool("market_state", {}); const rows = Object.entries(s.figures).map(([k, v]) => k.padEnd(36) + String(v.value).padStart(16) + "  " + (v.unit || "") + "  " + (v.as_of || "")); print("as of " + s.as_of + "\n" + rows.join("\n")); break; }
@@ -161,11 +192,15 @@ try {
       const policy = process.argv[6] || "log-only";
       print(await tool("gate_check", { agent: a1, payee: a2, amount_usd: amount, policy_name: policy })); break;
     }
+    case "planted": await plantedCmd(process.argv.slice(3)); break;
+    case "lookalike": lookalikeCmd(a1, a2); break;
     case "pass": print(await tool("agent_pass", { agent: a1 || "" })); break;
     case "blast": print(await tool("blast_radius", /^0x[0-9a-fA-F]{40}$/.test(a1 || "") ? { wallet: a1 } : { agent: a1 || "" })); break;
     case "tools": { const j = await post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }); print(j.result.tools.map((t) => t.name.padEnd(22) + t.title).join("\n")); break; }
     case "mcp": await bridge(); break;
     case "--version": case "-v": print(VERSION); break;
-    default: print("afg " + VERSION + " — Agentic Finance Graph from the command line\n\n  afg state | find <q> | agent <id> | ranked [n] [level] | detections [agent] [n]\n  afg def <id> | history <metric> [range] | since <metric> [window] | payers [address]\n  afg statement <id> | verify <id> | chaincheck <id> | logwatch | quote <kind> <id> | tools | mcp\n  afg pattern <id> | facts <payee> [agent] [usd] | gate <agent> <payee> <usd> [policy] | pass <id> | blast <id|0xwallet>\n    (the security layer, shadow / log-only: measurements, never verdicts; nothing is blocked by us)\n\nData: " + URL_);
+    case undefined: case "help": case "--help": case "-h": print(HELP); break;
+    /* a mistyped command must not look like a success to a script */
+    default: process.stderr.write("afg: unknown command " + JSON.stringify(String(cmd).slice(0, 40)) + "\n\n"); print(HELP); process.exitCode = 1;
   }
 } catch (e) { process.stderr.write("afg: " + forTerminal(e.message || e) + "\n"); process.exitCode = 1; }
