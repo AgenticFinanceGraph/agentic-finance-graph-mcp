@@ -1,5 +1,10 @@
 # Changelog
 
+## Package 0.3.10 — 5 December 2026
+
+- **`npx -y agentic-finance-graph` runs the command line again**, and with it `npx -y agentic-finance-graph mcp`. The package now carries a command of its own name beside `afg` and `afg-ows-policy`: npx needs that as soon as a package has more than one command. 0.3.9 did not start this way (`could not determine executable to run`); `afg` after `npm install -g` was not affected.
+- A test reads `package.json` with npm's own rule, so a release that npx cannot start does not pass `npm test`. It also holds the version in `afg --version` to the version of the package (73 tests).
+
 ## Server 1.13.1 and package 0.3.9 — 4 December 2026
 
 - **`afg-ows-policy`: a policy program for wallets that follow the Open Wallet Standard.** One request in as JSON, `{"allow": ...}` out, exit code 0, inside the engine's five seconds. On Base it reads who a signature would pay (an x402 authorization, a transfer, a token transfer, a permit, an approval) and refuses a planted look-alike copy: by the wallet's own list of payees without any call, and by one call to the free check `/api/planted`. When the service is silent the operator's `on_no_answer` decides (`allow` by default, with the reason). README has the policy file.
