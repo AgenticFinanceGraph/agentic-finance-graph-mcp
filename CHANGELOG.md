@@ -1,5 +1,11 @@
 # Changelog
 
+## Package 0.3.11 — 5 December 2026
+
+- **A client can carry a Builder Code with one line.** `makeServiceCodeExtension()` in `bin/x402-gate-hook.mjs` returns the object an x402 client registers for the `builder-code` extension: your own codes first, ours after them, as service codes of the payment. The facilitator writes them into the settlement on Base (ERC-8021). It is optional, has no dependency, and changes nothing about the price, the receiver or the signature. What it marks is that the paying client uses our check, not that a payment was checked.
+- Our own paid checks name our code as the app code since 5 December 2026 (server side; nothing to install).
+- 8 new tests (`npm test`: 81 tests).
+
 ## Package 0.3.10 — 5 December 2026
 
 - **`npx -y agentic-finance-graph` runs the command line again**, and with it `npx -y agentic-finance-graph mcp`. The package now carries a command of its own name beside `afg` and `afg-ows-policy`: npx needs that as soon as a package has more than one command. 0.3.9 did not start this way (`could not determine executable to run`); `afg` after `npm install -g` was not affected.

@@ -41,6 +41,38 @@
    hours. Each decision object passed to log carries pending: what the Gate counted (decisions, usd), or
    { counted: false } when no client_ref was sent. */
 
+/* A Builder Code for a client that uses this hook (optional; since 0.3.11).
+   The x402 `builder-code` extension lets a client name the services it depends on as service codes ("s") in the payment
+   it signs; the facilitator writes them into the settlement on Base (ERC-8021), where anyone can count them.
+   makeServiceCodeExtension() returns the object an @x402/core 2.x client registers:
+
+     client.registerExtension(makeServiceCodeExtension());                      // our code alone
+     client.registerExtension(makeServiceCodeExtension(["bc_your_own_code"]));  // yours first, ours after it
+
+   It has the shape of BuilderCodeClientExtension of @x402/extensions, without the dependency; a client holds one
+   extension under the key "builder-code", so register this one OR that one, with all your codes in it.
+   Nothing is attached unless you register it. What it marks, on a public chain: this payment was made by a client
+   that uses AFG's check. It does not say that the payment was checked or allowed, and it changes nothing about the
+   price, the receiver or the signature. The server's app code and its own service codes are merged in by the client. */
+export const AFG_BUILDER_CODE = "bc_yqx4j4qp";
+export const BUILDER_CODE_KEY = "builder-code";
+export const MAX_CLIENT_SERVICE_CODES = 5;
+const BUILDER_CODE_RE = /^[a-z0-9_]{1,32}$/;
+export function makeServiceCodeExtension(own = [], { afg = true } = {}) {
+  const list = (Array.isArray(own) ? own : [own]).filter((c) => c != null);
+  for (const c of list) if (typeof c !== "string" || !BUILDER_CODE_RE.test(c)) throw new Error(`invalid builder code ${JSON.stringify(c)}: 1 to 32 characters, lowercase letters, digits and underscore`);
+  const codes = [...new Set([...list, ...(afg ? [AFG_BUILDER_CODE] : [])])];
+  if (!codes.length) throw new Error("no service code to attach: give your own code, or leave afg on");
+  if (codes.length > MAX_CLIENT_SERVICE_CODES) throw new Error(`a client carries at most ${MAX_CLIENT_SERVICE_CODES} service codes; ${codes.length} were given`);
+  return {
+    key: BUILDER_CODE_KEY,
+    serviceCodes: codes,
+    async enrichPaymentPayload(payload) {
+      return { ...payload, extensions: { ...((payload && payload.extensions) || {}), [BUILDER_CODE_KEY]: { info: { s: codes } } } };
+    }
+  };
+}
+
 export const MCP_URL = "https://agenticfinancegraph.com/mcp";
 export const DECISIONS = ["block", "warn", "log", "allow"];
 export const POLICIES = ["log-only", "balanced", "recommended", "recommended-v3", "strict"];
