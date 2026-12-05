@@ -202,6 +202,19 @@ which afg-ows-policy        # the absolute path for the policy file
 
 What it cannot see: a payment inside a call to another contract (a multicall, a smart-account user operation, a router), a chain other than Base, and a copy that nobody has seen planted and whose account holds no known code. A yes is a measurement about an address, never a statement about who holds it; an allow is not a statement that the address is safe. The definition with its blind spots as numbers: [`payee.facts.v5`](https://agenticfinancegraph.com/def/payee.facts.v5).
 
+## Carry a Builder Code (optional)
+
+Base reads [Builder Codes](https://docs.base.org/specifications/builder-codes/overview) from the calldata of a transaction to see which apps and services a payment went through. x402 carries them in its `builder-code` extension. If your client uses our check, it can say so on the payments it makes, beside your own code:
+
+```js
+import { makeGateHook, makeServiceCodeExtension } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
+
+client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v3" }));
+client.registerExtension(makeServiceCodeExtension(["bc_your_own_code"]));   // yours first, ours after it
+```
+
+Nothing is attached unless you register it. It does not change the price, the receiver or the signature; the facilitator adds the codes to the settlement on Base, where anyone can count them. It marks that the paying client uses our check, and it does not say that a payment was checked or allowed. A client holds one extension under the key `builder-code`: use this one or `BuilderCodeClientExtension` of `@x402/extensions`, with all your codes in it.
+
 ## Works with your wallet
 
 The ledger holds no keys and moves no money; the agent's wallet does. Each recipe puts a wallet an agent can pay from and this server in the same client, so the agent checks the other side before it pays. Every command was read from the wallet's own documentation or package on 30 October 2026; nothing here is a partnership or an endorsement. The full cards, with the rule to give the agent, are on the [MCP guide](https://agenticfinancegraph.com/mcp-server-connect-your-ai-to-agent-money-data#wallets).
