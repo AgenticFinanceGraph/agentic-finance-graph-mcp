@@ -1,5 +1,11 @@
 # Changelog
 
+## Package 0.3.12 — not yet published
+
+- **A payee hook for any x402 client, with no account and no configuration.** `makePayeeHook()` in `bin/x402-payee-hook.mjs`: before the scheme signs, it refuses an address that is a planted look-alike copy (one free call to `/api/planted`) and a look-alike of an address the client paid before (at home, no call), and it reports when the public directory lists the site with other pay-to addresses. The Gate hook needs a registered agent; this one does not. `checkPayee()` gives the same answer to a client that is not built on `@x402/core`.
+- Only the address and the site's host leave the client. When our service does not answer, the payment goes on and the log says so, unless `onUnavailable: "abort"`.
+- 18 new tests (`npm test`: 99 tests).
+
 ## Package 0.3.11 — 5 December 2026
 
 - **A client can carry a Builder Code with one line.** `makeServiceCodeExtension()` in `bin/x402-gate-hook.mjs` returns the object an x402 client registers for the `builder-code` extension: your own codes first, ours after them, as service codes of the payment. The facilitator writes them into the settlement on Base (ERC-8021). It is optional, has no dependency, and changes nothing about the price, the receiver or the signature. What it marks is that the paying client uses our check, not that a payment was checked.
