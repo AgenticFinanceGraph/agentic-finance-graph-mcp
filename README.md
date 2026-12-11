@@ -119,6 +119,25 @@ npx -y agentic-finance-graph lookalike 0x30a6d66a5dbd584275de09df4cda77721272641
 
 A check before an agent pays (`gate_check`, `payee_facts`), a watch after it (`agent_pattern`), a three-hour signed statement of what was measured (`agent_pass`), what a stolen key would move (`blast_radius`) and planted decoys (`canary_register`, `canary_status`). Everything is measured from the chain and the ledger, never from what an agent says; every answer carries its measurement time and definition id; nothing is a verdict, and nothing is blocked by us: the Gate and the Watch answer in advisory mode (the Gate's default policy is still log-only), the Pass is signed, canaries are live. How it works, with live figures: [agenticfinancegraph.com/security](https://agenticfinancegraph.com/security).
 
+### Payee hook for x402 clients: no account, no configuration
+
+In x402 the server names the address to pay. [`bin/x402-payee-hook.mjs`](bin/x402-payee-hook.mjs) is an `onBeforePaymentCreation` hook for `@x402/core` 2.x clients that checks that address before the scheme signs, for any wallet: no registration, no key, no options.
+
+```js
+import { makePayeeHook } from "agentic-finance-graph/bin/x402-payee-hook.mjs";
+client.onBeforePaymentCreation(makePayeeHook());
+```
+
+It answers three questions and aborts on the first two:
+
+1. **At home, with no call:** is the address a look-alike of one this client already paid (the first 3 and the last 4 hex characters equal, a different address)? The hook remembers what it let through; give `knownPayees` for the addresses you pay on purpose.
+2. **One free call** to [`/api/planted`](https://agenticfinancegraph.com/api/planted): was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run ([`payee.facts.v5`](https://agenticfinancegraph.com/def/payee.facts.v5))?
+3. **One free call when the page is known** ([`seller.host.v1`](https://agenticfinancegraph.com/def/seller.host.v1)): does the public directory of x402 services list this site with other pay-to addresses, or this address for another site? Reported in the log; it aborts only if you add `"site_other_addresses"` or `"other_site"` to `abortOn`.
+
+Only the address and the site's host leave the client; the amount, the asset and the path stay. When our service does not answer, the payment goes on and the log says `WARN` (`onUnavailable: "abort"` fails closed). Base only: a payment on another network goes on unchecked. A client that is not built on `@x402/core` calls `checkPayee({ payTo, network, resource })` and reads the same answer. "Not planted" is not a statement that an address is safe.
+
+For a registered agent the Gate hook below adds the agent's own history, a written policy and a signed receipt. The two can run together.
+
 ### Gate hook for x402 clients
 
 [`bin/x402-gate-hook.mjs`](bin/x402-gate-hook.mjs) is an `onBeforePaymentCreation` hook for `@x402/core` 2.x clients. Before the scheme signs, it asks `gate_check` with your agent, the payee, the USD value of what will be signed and your policy, and aborts on the decisions you choose. The default aborts on `block` only and, when AFG cannot be reached, allows and logs a warning (`onUnavailable: "warn"`); `"abort"` fails closed, `"allow"` fails open. No dependencies; tested against a stand-in server (`npm test`).
