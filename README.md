@@ -111,6 +111,7 @@ npx -y agentic-finance-graph blast 57657
 npx -y agentic-finance-graph booksverify 57657 2026-10
 npx -y agentic-finance-graph planted 0x30a6d66a5dbd584275de09df4cda77721272641e
 npx -y agentic-finance-graph lookalike 0x30a6d66a5dbd584275de09df4cda77721272641e 0x30a6cb91000000000000000000000000aaaa641e
+npx -y agentic-finance-graph guard -- npx -y your-wallet-mcp-server
 ```
 
 `afg planted` asks the free check [`/api/planted`](https://agenticfinancegraph.com/integrate#planted) for one address or for up to 100: was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run. It needs no agent and no key, and the addresses asked are not stored. Exit code 0: none is planted; 2: at least one is; 3: an answer was incomplete; 1: the call failed. `afg lookalike <payee> <known,known,...>` makes the same comparison at home without any call: the first 3 and the last 4 hex characters of a different address on your own list. An unknown command now exits 1.
@@ -193,6 +194,41 @@ node bin/booksverify.mjs --selftest 57657 2026-10 # also shows that altered copi
 ```
 
 It checks the hash, the signature (key at `/.well-known/afg-pass-keys.json`), that the body equals the signed text, that the log leaf is built from this statement, the RFC 6962 inclusion proof under a signed head with that head's signature, and the Base anchor transaction read from a public node (`BASE_RPC`, default https://mainnet.base.org). The last two steps answer "not yet" until the next signed head (every three hours) and the next daily anchor (04:30 UTC).
+
+## A guard in front of any wallet that speaks MCP
+
+A wallet MCP server is a command your client starts. Put the guard in front of that command and nothing else changes: the wallet's maker does nothing, and the wallet's tools look the same to your model.
+
+```json
+{
+  "mcpServers": {
+    "wallet": {
+      "command": "npx",
+      "args": ["-y", "agentic-finance-graph", "guard", "--", "npx", "-y", "your-wallet-mcp-server"]
+    }
+  }
+}
+```
+
+The guard starts the wallet server and passes every message through, in both directions, unchanged. One kind of message is read first: a `tools/call` whose tool name has a word that moves value (`send`, `transfer`, `pay`, `swap`, `approve`, `sign`, `order`, `rpc` and the like). Every address in its arguments is checked before the wallet sees the call:
+
+1. at home, with no call to anybody: is it a look-alike of an address this session already used, or of one on your own list (the first 3 and the last 4 hex characters are equal and the address is a different one)?
+2. one free call to `/api/planted`, no key: was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run?
+
+If either says yes, the call is not passed on. The client gets an ordinary tool result marked `isError`, with the reason in words, so the model reads why. Nothing is signed.
+
+It finds addresses given as values, inside CAIP-10 names (`eip155:8453:0x…`), inside ERC-20 calldata (`transfer`, `transferFrom`, `approve`, `transferWithAuthorization`), inside typed data handed over as JSON text, and inside a raw signed transaction.
+
+| Option (before the `--`) | What it does |
+|---|---|
+| `--known 0x…,0x…` or `--known-file <path>` | Addresses you pay on purpose. A look-alike of one of them is refused. |
+| `--allow 0x…` | An address the guard never refuses: your decision, after comparing all 40 characters. |
+| `--dry` | Refuses nothing; writes what it would have refused to stderr and to the log. A good first week. |
+| `--on-unavailable warn\|abort\|allow` | When our service does not answer: pass the call on and say so (default), refuse it, or pass it on silently. |
+| `--tools <regex>`, `--all` | Read other tool names, or every tool call. |
+| `--log <path>` | One JSON line per call that was read. |
+
+What it cannot see: a payee the wallet server chooses by itself and that is not in the call's arguments (an x402 payment whose address comes from the seller's answer: use the [payee hook](#payee-hook-for-x402-clients-no-account-no-configuration) in the client for that); a name the wallet resolves itself (ENS, Basenames); a payment inside calldata of a kind it does not decode; a copy that nobody has seen planted and whose account holds no known code. The list is read on Base; an address on it is refused whatever chain the call names. A finding is a measurement about an address, never a statement about who holds it, and a call that passes is not a statement that the address is safe. Only addresses leave your machine.
 
 ## A policy file for agent wallets (Open Wallet Standard)
 

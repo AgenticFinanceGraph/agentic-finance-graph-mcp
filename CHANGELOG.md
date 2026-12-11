@@ -1,6 +1,13 @@
 # Changelog
 
-## Package 0.3.12 — not yet published
+## Package 0.3.13 — not yet published
+
+- **A guard for any wallet that speaks MCP.** `npx -y agentic-finance-graph guard -- <the command that starts the wallet server>`: the client starts the guard, the guard starts the wallet and passes every message through unchanged. A `tools/call` whose tool name says it moves value is read first: every address in its arguments is checked against the addresses this session already used and your own list (at home, no call) and against our list of planted look-alike copies (one free call to `/api/planted`). A call that names a planted copy or a look-alike is not passed on; the client gets an ordinary tool result marked `isError` with the reason in words. The wallet's maker changes nothing.
+- It finds addresses given as values, inside CAIP-10 names, inside ERC-20 calldata (`transfer`, `transferFrom`, `approve`, `transferWithAuthorization`), inside typed data handed over as JSON text and inside a raw signed transaction. It cannot see a payee the wallet server chooses by itself (an x402 payment whose address comes from the seller's answer) or a name the wallet resolves (ENS, Basenames).
+- `--dry` refuses nothing and writes what it would have refused; `--allow` lets an address through after you compared it; `--on-unavailable abort` fails closed. Only addresses leave your machine.
+- New tests in `test/guard.test.mjs`, with a wallet server and a planted-address service that run on the test machine.
+
+## Package 0.3.12 — 11 December 2026
 
 - **A payee hook for any x402 client, with no account and no configuration.** `makePayeeHook()` in `bin/x402-payee-hook.mjs`: before the scheme signs, it refuses an address that is a planted look-alike copy (one free call to `/api/planted`) and a look-alike of an address the client paid before (at home, no call), and it reports when the public directory lists the site with other pay-to addresses. The Gate hook needs a registered agent; this one does not. `checkPayee()` gives the same answer to a client that is not built on `@x402/core`.
 - Only the address and the site's host leave the client. When our service does not answer, the payment goes on and the log says so, unless `onUnavailable: "abort"`.
