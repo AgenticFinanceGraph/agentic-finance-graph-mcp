@@ -1,6 +1,6 @@
 # Changelog
 
-## Package 0.3.13 — not yet published
+## Package 0.3.13 — 11 December 2026
 
 - **A guard for any wallet that speaks MCP.** `npx -y agentic-finance-graph guard -- <the command that starts the wallet server>`: the client starts the guard, the guard starts the wallet and passes every message through unchanged. A `tools/call` whose tool name says it moves value is read first: every address in its arguments is checked against the addresses this session already used and your own list (at home, no call) and against our list of planted look-alike copies (one free call to `/api/planted`). A call that names a planted copy or a look-alike is not passed on; the client gets an ordinary tool result marked `isError` with the reason in words. The wallet's maker changes nothing.
 - It finds addresses given as values, inside CAIP-10 names, inside ERC-20 calldata (`transfer`, `transferFrom`, `approve`, `transferWithAuthorization`), inside typed data handed over as JSON text and inside a raw signed transaction. It cannot see a payee the wallet server chooses by itself (an x402 payment whose address comes from the seller's answer) or a name the wallet resolves (ENS, Basenames).

@@ -10,11 +10,11 @@ Read-only and free. Nothing here can move funds, and nothing here needs a key.
 
 **Listed in:** the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=com.agenticfinancegraph) as `com.agenticfinancegraph/agentic-finance-graph` (publisher verified by domain) · [Smithery](https://smithery.ai/search?q=agentic%20finance%20graph) · [Glama](https://glama.ai/mcp/connectors/com.agenticfinancegraph/agentic-finance-graph) (health-checked) · the paid evidence packs in the [Coinbase x402 Bazaar](https://docs.cdp.coinbase.com/x402/bazaar) and on [x402scan](https://www.x402scan.com)
 
-## The same data on the website (30 seconds)
+## One minute: who is your AI agent paying?
 
-https://github.com/user-attachments/assets/ee95c1e9-54c2-49fc-b756-5ab58203861d
+https://github.com/user-attachments/assets/b51691d0-45da-41ff-b5ef-11361865764c
 
-*The Desk at [agenticfinancegraph.com/desk](https://agenticfinancegraph.com/desk): connect a wallet, watch any agent, see its history, request the data for 1 cent. The MCP tools below read the same ledger.*
+*An agent pays. A copy of an address it knows waits in its history. The check says block, before the money moves. The tools below answer that question for your agent: `payee_facts` and `gate_check`. The same ledger in a browser: [your Desk](https://agenticfinancegraph.com/desk).*
 
 ## Connect as a remote MCP server (recommended)
 
