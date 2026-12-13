@@ -18,7 +18,7 @@
                                      --id <books_id> checks a stored statement by the id at the end of its link, --file <json> a saved answer
    afg editioncheck <period>      a reader's check of a State of Agent Money edition (YYYY-MM or YYYY-Qn): its hash in the statement log, its registration figures re-derived from the registry at the period's blocks, its definitions (exit 1 on failure)
    afg pattern <agent-id>         is the agent's newest payment in character for it (behaviour.out_of_character.v6, advisory)
-   afg facts <payee> [agent] [usd] twelve measured facts about an address before paying it (payee.facts.v5)
+   afg facts <payee> [agent] [usd] thirteen measured facts about an address before paying it (payee.facts.v7)
    afg planted <0xaddress> [...]  is this address a planted look-alike copy? For any wallet, no agent needed; up to 100 addresses
                                   (exit 0: none is planted, 2: at least one is, 3: an answer was incomplete, 1: the call failed)
    afg lookalike <payee> <0xknown,0xknown,...>  the same comparison at home, without any call: is <payee> a look-alike of a
@@ -43,7 +43,7 @@ import { runCli as booksVerify } from "./booksverify.mjs";
 
 const URL_ = process.env.AFG_MCP_URL || "https://agenticfinancegraph.com/mcp";
 const API_ = process.env.AFG_API_URL || URL_.replace(/\/mcp\/?$/, "");
-const VERSION = "0.3.13";
+const VERSION = "0.3.14";
 
 async function post(msg) {
   const r = await fetch(URL_, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "afg-cli/" + VERSION }, body: JSON.stringify(msg), signal: AbortSignal.timeout(30000) });

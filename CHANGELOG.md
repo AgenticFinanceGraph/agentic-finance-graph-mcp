@@ -1,5 +1,11 @@
 # Changelog
 
+## Package 0.3.14 — 13 December 2026
+
+- **Thirteen payee facts.** `payee_facts` and `afg facts` are read under [`payee.facts.v7`](https://agenticfinancegraph.com/def/payee.facts.v7) since 13 December 2026, 04:13 UTC (server side; nothing to install for MCP clients). The thirteenth, `spend_permission`, says whether another address holds a spend permission in force on the payee, so it can take money from it without a new signature, with the spender and the allowance. No named Gate policy acts on it; your own policy may set `refuse_conditions.spend_permission` to `block`, `warn` or `log`. Since 12 December ([`payee.facts.v6`](https://agenticfinancegraph.com/def/payee.facts.v6)) an address with very many transfers is read over the longest stretch the node answers.
+- **A Gate check as one sheet.** Every answer of `gate_check` carries `proof_page`: the rule, the check, the signed receipt and, once it is made, the payment on Base, for a person to read and verify in the browser ([an example](https://agenticfinancegraph.com/proof?id=gd_b0ed3868f3e58e3b41c8981b&tx=0x428b91a2f3216b9e6b581857ec257f55643251640e9402793f234bd7eac365d0)).
+- README and the help of `afg facts` say thirteen facts.
+
 ## Package 0.3.13 — 11 December 2026
 
 - **A guard for any wallet that speaks MCP.** `npx -y agentic-finance-graph guard -- <the command that starts the wallet server>`: the client starts the guard, the guard starts the wallet and passes every message through unchanged. A `tools/call` whose tool name says it moves value is read first: every address in its arguments is checked against the addresses this session already used and your own list (at home, no call) and against our list of planted look-alike copies (one free call to `/api/planted`). A call that names a planted copy or a look-alike is not passed on; the client gets an ordinary tool result marked `isError` with the reason in words. The wallet's maker changes nothing.
