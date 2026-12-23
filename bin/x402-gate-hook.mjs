@@ -17,7 +17,11 @@
    Options: agent (your agent's token id, slug or bound wallet; required), policy_name (log-only | balanced | recommended |
    recommended-v3 | recommended-v4 | strict) or policy (your own object in the AP2 vocabulary), abortOn (decisions that abort; default
    ["block"]), onUnavailable ("warn" allows and logs when AFG cannot be reached, the default; "abort" fails closed;
-   "allow" fails open silently), minUsd (skip the call below this value), client_ref (see below), log (a function
+   "allow" fails open silently), key (your key for the Gate, afgg_…: its own limit instead of 30 checks a minute for one
+   internet address; keep it out of the model's reach), onLimit (when the limit of checks a minute is reached; "known",
+   the default: an address the Gate allowed in the last ten minutes goes on, up to that amount and until such payments
+   add up to uncheckedUsd in an hour (default 1 dollar), and any other payment stops; "abort": every payment stops;
+   "warn": payments go on unchecked and the log says so), minUsd (skip the call below this value), client_ref (see below), log (a function
    receiving one object per decision), url (the MCP endpoint), fetchImpl and timeoutMs (tests).
 
    Since 13 Nov 2026 each decision object passed to log carries receipt: the Gate's signed receipt (agent, payee, amount,
@@ -100,11 +104,14 @@ export async function callTool(name, args, o = {}) {
   try { return await callOnce(name, args, o); }
   catch (e) { if ((e && e.name === "AbortError") || !/fetch failed|network|ECONN|socket|MCP HTTP 50[23]/i.test(String((e && e.message) || e))) throw e; await new Promise((r) => setTimeout(r, o.pauseMs ?? 1500)); return callOnce(name, args, o); }
 }
-async function callOnce(name, args, { url = MCP_URL, fetchImpl = globalThis.fetch, timeoutMs = 12000 } = {}) {
+/** Did the answer say that the limit of checks a minute is reached? That is not an outage: it is this client asking too often. */
+export const limitReached = (e) => /limit reached|MCP HTTP 429|HTTP 429/i.test(String((e && e.message) || e));
+export const GATE_KEY = /^afgg_[A-Za-z0-9_-]{43}$/;
+async function callOnce(name, args, { url = MCP_URL, fetchImpl = globalThis.fetch, timeoutMs = 12000, key = null } = {}) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const res = await fetchImpl(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }), signal: ac.signal });
+    const res = await fetchImpl(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(key ? { authorization: "Bearer " + key } : {}) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }), signal: ac.signal });
     if (!res.ok) throw new Error(`MCP HTTP ${res.status}`);
     const text0 = await res.text();
     const line = text0.split("\n").find((l) => l.startsWith("data: "));
@@ -146,6 +153,12 @@ export function makeGateHook(opts = {}) {
   const onUnavailable = opts.onUnavailable || "warn";
   if (!["warn", "abort", "allow"].includes(onUnavailable)) throw new Error("onUnavailable must be warn, abort or allow");
   if (opts.client_ref != null && (typeof opts.client_ref !== "string" || !CLIENT_REF.test(opts.client_ref))) throw new Error("client_ref must be 16 to 64 characters: letters, digits, underscore, dot or hyphen");
+  /* the message never repeats the value: it may be a key with a typing mistake */
+  if (opts.key != null && (typeof opts.key !== "string" || !GATE_KEY.test(opts.key))) throw new Error("key must be a Gate key (it begins with afgg_ and has 48 characters)");
+  const onLimit = opts.onLimit || "known", uncheckedUsd = opts.uncheckedUsd ?? 1, now = opts.now || (() => Date.now());
+  if (!["known", "abort", "warn"].includes(onLimit)) throw new Error("onLimit must be known, abort or warn");
+  if (typeof uncheckedUsd !== "number" || !(uncheckedUsd >= 0)) throw new Error("uncheckedUsd must be a number of US dollars, 0 or more");
+  const allowedAt = new Map(); let unchecked = [];   /* what the Gate allowed lately, and what went on without an answer */
   const minUsd = opts.minUsd ?? 0;
   const log = opts.log || (() => {});
   return async function onBeforePaymentCreation(context) {
@@ -161,8 +174,14 @@ export function makeGateHook(opts = {}) {
     if (usd != null && usd < minUsd) { log({ ...base, decision: "allow", reason: `under ${minUsd} USD, not checked` }); return; }
     if (usd == null) { log({ ...base, decision: "allow", reason: "unpriced asset or other network: the Gate prices USD stablecoins on Base; not checked" }); return; }
     let check;
-    try { check = await callTool("gate_check", { agent: opts.agent, payee: payTo, amount_usd: usd, ...(opts.policy ? { policy: opts.policy } : { policy_name: opts.policy_name || "log-only" }), ...(opts.client_ref ? { client_ref: opts.client_ref } : {}) }, { url: opts.url, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs }); }
+    try { check = await callTool("gate_check", { agent: opts.agent, payee: payTo, amount_usd: usd, ...(opts.policy ? { policy: opts.policy } : { policy_name: opts.policy_name || "log-only" }), ...(opts.client_ref ? { client_ref: opts.client_ref } : {}) }, { url: opts.url, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs, key: opts.key || null }); }
     catch (e) {
+      if (limitReached(e)) {
+        const t = now(), k = allowedAt.get(payTo); unchecked = unchecked.filter((u) => u.t > t - 3600e3); const sum = unchecked.reduce((m, u) => m + u.usd, 0) + usd;
+        const goes = onLimit === "warn" || (onLimit === "known" && k && k.t > t - 600e3 && usd <= k.usd && sum <= uncheckedUsd + 1e-9), what = "the limit of checks a minute is reached (a key has its own limit)";
+        if (!goes) { const reason = "Agentic Finance Guard: not checked, " + what + (onLimit === "abort" ? "" : !k || k.t <= t - 600e3 ? "; the Gate has not allowed this address in the last ten minutes" : usd > k.usd ? "; the amount is above what the Gate allowed for this address" : "; payments without an answer would pass " + uncheckedUsd + " USD in an hour"); log({ ...base, decision: "abort", limited: true, reason }); return { abort: true, reason }; }
+        unchecked.push({ t, usd }); log({ ...base, decision: "allow", limited: true, reason: "WARN not checked, " + what + (onLimit === "known" ? "; the Gate allowed this address " + Math.round((t - k.t) / 1000) + " s ago" : "") }); return;
+      }
       const reason = `gate_check unavailable: ${e.message}`;
       if (onUnavailable === "abort") { log({ ...base, decision: "abort", reason }); return { abort: true, reason }; }
       log({ ...base, decision: "allow", reason: onUnavailable === "warn" ? `WARN ${reason}` : reason });
@@ -173,6 +192,7 @@ export function makeGateHook(opts = {}) {
     const facts = { kind: check.facts?.kind ?? null, paid_by_registered_agents: check.facts?.pop ?? null, frozen: !!check.facts?.frozen, v2: check.score_v2 ? { level: check.score_v2.level, reasons: check.score_v2.reasons } : null, as_of: check.as_of || null, decision_id: check.decision_id || null };
     const pinned = pinOf(check);
     if (abortOn.includes(decision)) { const reason = abortReason(check, decision); log({ ...base, decision: "abort", gate: decision, reasons: check.reasons, facts, pending, receipt: check.receipt || null, ...pinned }); return { abort: true, reason }; }
+    if (decision === "allow") { allowedAt.delete(payTo); allowedAt.set(payTo, { t: now(), usd }); if (allowedAt.size > 1000) allowedAt.delete(allowedAt.keys().next().value); } else allowedAt.delete(payTo);
     log({ ...base, decision: "allow", gate: decision, reasons: check.reasons, facts, pending, receipt: check.receipt || null, ...pinned });
   };
 }
