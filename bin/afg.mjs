@@ -43,7 +43,7 @@ import { runCli as booksVerify } from "./booksverify.mjs";
 
 const URL_ = process.env.AFG_MCP_URL || "https://agenticfinancegraph.com/mcp";
 const API_ = process.env.AFG_API_URL || URL_.replace(/\/mcp\/?$/, "");
-const VERSION = "0.3.14";
+const VERSION = "0.3.15";
 
 async function post(msg) {
   const r = await fetch(URL_, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "afg-cli/" + VERSION }, body: JSON.stringify(msg), signal: AbortSignal.timeout(30000) });
@@ -185,10 +185,18 @@ try {
     }
     /* 16 Oct 2026: the security layer (advisory from 1 Nov 2026): pattern, facts, gate, pass, blast */
     case "pattern": print(await tool("agent_pattern", { agent: a1 || "" })); break;
+    case "origin": {
+      /* where a payment address stands in a page, a mail or an invoice, and whether a person sees it: read here, sent nowhere */
+      if (!a1) throw new Error("usage: afg origin <file, or - for the standard input> [address]");
+      const { readSource, norm } = await import("./origin.mjs"), { readFileSync } = await import("node:fs"), text = readFileSync(a1 === "-" ? 0 : a1, "utf8");
+      const list = readSource(/<[a-z!/][^>]*>/i.test(text) ? { html: text } : { text }).filter((x) => !a2 || x.address === norm(a2));
+      print({ ok: true, definition: "https://agenticfinancegraph.com/def/guard.origin.v1", addresses: list.map((x) => ({ address: x.address, a_person_sees_it: x.seen, ...(x.seen ? {} : { where: x.why, kind: x.kind }) })), note: list.length ? "That a person can see an address says nothing about whom it belongs to." : "No payment address found in it." });
+      break;
+    }
     case "facts": print(await tool("payee_facts", Object.assign({ payee: a1 || "" }, a2 ? { agent: a2 } : {}, a3 ? { amount_usd: Number(a3) } : {}))); break;
     case "gate": {
       const amount = Number(a3);
-      if (!a1 || !a2 || !Number.isFinite(amount)) throw new Error("usage: afg gate <agent> <payee 0x…> <usd> [policy: log-only|balanced|recommended|recommended-v3|strict]");
+      if (!a1 || !a2 || !Number.isFinite(amount)) throw new Error("usage: afg gate <agent> <payee 0x…> <usd> [policy: log-only|balanced|recommended|recommended-v3|recommended-v4|strict]");
       const policy = process.argv[6] || "log-only";
       print(await tool("gate_check", { agent: a1, payee: a2, amount_usd: amount, policy_name: policy })); break;
     }

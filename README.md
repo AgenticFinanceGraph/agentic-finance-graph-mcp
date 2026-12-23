@@ -6,7 +6,7 @@ Ask the independent ledger of machine money directly from Claude, Cursor, an age
 
 Read-only and free. Nothing here can move funds, and nothing here needs a key.
 
-**Website:** [agenticfinancegraph.com](https://agenticfinancegraph.com) · **Setup guide:** [MCP server, step by step](https://agenticfinancegraph.com/mcp-server-connect-your-ai-to-agent-money-data) · **Definitions:** [every figure, defined](https://agenticfinancegraph.com/def)
+**Website:** [agenticfinancegraph.com](https://agenticfinancegraph.com) · **Setup guide:** [MCP server, step by step](https://agenticfinancegraph.com/mcp-server) · **Definitions:** [every figure, defined](https://agenticfinancegraph.com/def)
 
 **Listed in:** the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=com.agenticfinancegraph) as `com.agenticfinancegraph/agentic-finance-graph` (publisher verified by domain) · [Smithery](https://smithery.ai/search?q=agentic%20finance%20graph) · [Glama](https://glama.ai/mcp/connectors/com.agenticfinancegraph/agentic-finance-graph) (health-checked) · the paid evidence packs in the [Coinbase x402 Bazaar](https://docs.cdp.coinbase.com/x402/bazaar) and on [x402scan](https://www.x402scan.com)
 
@@ -105,7 +105,7 @@ npx -y agentic-finance-graph chaincheck 57067
 npx -y agentic-finance-graph logwatch
 npx -y agentic-finance-graph pattern 57657
 npx -y agentic-finance-graph facts 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 45978 100
-npx -y agentic-finance-graph gate 45978 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 100 recommended-v3
+npx -y agentic-finance-graph gate 45978 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 100 recommended-v4
 npx -y agentic-finance-graph pass 57657
 npx -y agentic-finance-graph blast 57657
 npx -y agentic-finance-graph booksverify 57657 2026-10
@@ -151,12 +151,24 @@ npm install agentic-finance-graph
 import { makeGateHook } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
 client.onBeforePaymentCreation(makeGateHook({
   agent: "45978",
-  policy_name: "recommended-v3",
+  policy_name: "recommended-v4",
   abortOn: ["block"],
   client_ref: process.env.AFG_CLIENT_REF,   // a random string you create once, for example: openssl rand -hex 16
   log: console.log,
 }));
 ```
+
+**Where did the address come from?** A page or an invoice can carry a payment address that no person sees. Give the guard what the agent read, and it answers before the payment, on your side:
+
+```js
+import { makeOrigin } from "agentic-finance-graph/bin/origin.mjs";
+import { makePayeeHook } from "agentic-finance-graph/bin/x402-payee-hook.mjs";
+const origin = makeOrigin({ ownerList: ["0x…"] });          // addresses the owner wrote down
+origin.read({ kind: "invoice", name: "invoice 17", html }); // everything the agent read for this task
+client.onBeforePaymentCreation(makePayeeHook({ origin, ownerHosts: ["api.example.com"] }));
+```
+
+It is one check among several: it does not look at instructions that carry no payment address, and a trap that names an address the owner already trusts passes.
 
 **Limits that cannot be split (since 17 Nov 2026, package 0.3.7).** A counted payment reaches the ledger hours after its block, so a budget or a new-payee cap that reads the ledger alone can be passed by one large payment sent as many small ones. With `client_ref` the Gate also counts what it let through for you in the last 12 hours and has not yet seen on chain ([`gate.context.v2`](https://agenticfinancegraph.com/def/gate.context.v2)). Create the value once, keep it in the hook's configuration where the model you guard cannot change it, and send the same value with every check. Each object passed to `log` carries `pending`: what was counted. A check that was allowed and then not paid counts against your own limits for those 12 hours. Without `client_ref` the Gate counts the ledger only, and the answer says so.
 
@@ -264,7 +276,7 @@ Base reads [Builder Codes](https://docs.base.org/specifications/builder-codes/ov
 ```js
 import { makeGateHook, makeServiceCodeExtension } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
 
-client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v3" }));
+client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v4" }));
 client.registerExtension(makeServiceCodeExtension(["bc_your_own_code"]));   // yours first, ours after it
 ```
 
@@ -272,7 +284,7 @@ Nothing is attached unless you register it. It does not change the price, the re
 
 ## Works with your wallet
 
-The ledger holds no keys and moves no money; the agent's wallet does. Each recipe puts a wallet an agent can pay from and this server in the same client, so the agent checks the other side before it pays. Every command was read from the wallet's own documentation or package on 30 October 2026; nothing here is a partnership or an endorsement. The full cards, with the rule to give the agent, are on the [MCP guide](https://agenticfinancegraph.com/mcp-server-connect-your-ai-to-agent-money-data#wallets).
+The ledger holds no keys and moves no money; the agent's wallet does. Each recipe puts a wallet an agent can pay from and this server in the same client, so the agent checks the other side before it pays. Every command was read from the wallet's own documentation or package on 30 October 2026; nothing here is a partnership or an endorsement. The full cards, with the rule to give the agent, are on the [MCP guide](https://agenticfinancegraph.com/mcp-server#wallets).
 
 The rule to put in the agent's instructions:
 
