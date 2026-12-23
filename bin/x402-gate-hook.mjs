@@ -12,10 +12,10 @@
 
      // npm install agentic-finance-graph
      import { makeGateHook } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
-     client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v3", abortOn: ["block"] }));
+     client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v4", abortOn: ["block"] }));
 
    Options: agent (your agent's token id, slug or bound wallet; required), policy_name (log-only | balanced | recommended |
-   recommended-v3 | strict) or policy (your own object in the AP2 vocabulary), abortOn (decisions that abort; default
+   recommended-v3 | recommended-v4 | strict) or policy (your own object in the AP2 vocabulary), abortOn (decisions that abort; default
    ["block"]), onUnavailable ("warn" allows and logs when AFG cannot be reached, the default; "abort" fails closed;
    "allow" fails open silently), minUsd (skip the call below this value), client_ref (see below), log (a function
    receiving one object per decision), url (the MCP endpoint), fetchImpl and timeoutMs (tests).
@@ -75,7 +75,7 @@ export function makeServiceCodeExtension(own = [], { afg = true } = {}) {
 
 export const MCP_URL = "https://agenticfinancegraph.com/mcp";
 export const DECISIONS = ["block", "warn", "log", "allow"];
-export const POLICIES = ["log-only", "balanced", "recommended", "recommended-v3", "strict"];
+export const POLICIES = ["log-only", "balanced", "recommended", "recommended-v3", "recommended-v4", "strict"];
 export const KNOWN_SCHEMES = ["exact", "batch-settlement"];
 export const CLIENT_REF = /^[A-Za-z0-9_.-]{16,64}$/;
 
@@ -94,7 +94,13 @@ export function signedAmount(req) {
 }
 
 /** One MCP tools/call over HTTP. */
-export async function callTool(name, args, { url = MCP_URL, fetchImpl = globalThis.fetch, timeoutMs = 12000 } = {}) {
+/** Asked again once, after a short pause, when the connection failed or the server was just starting (502, 503). An answer is
+    never asked for twice, and a wait that ran out is not repeated. */
+export async function callTool(name, args, o = {}) {
+  try { return await callOnce(name, args, o); }
+  catch (e) { if ((e && e.name === "AbortError") || !/fetch failed|network|ECONN|socket|MCP HTTP 50[23]/i.test(String((e && e.message) || e))) throw e; await new Promise((r) => setTimeout(r, o.pauseMs ?? 1500)); return callOnce(name, args, o); }
+}
+async function callOnce(name, args, { url = MCP_URL, fetchImpl = globalThis.fetch, timeoutMs = 12000 } = {}) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {

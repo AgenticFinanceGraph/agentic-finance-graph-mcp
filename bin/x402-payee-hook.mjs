@@ -29,6 +29,11 @@
      site           true (default): ask question 3 when the resource's host is known.
      onUnavailable  "warn" (default): when our service does not answer, the payment goes on and the log says so;
                     "abort" fails closed; "allow" goes on silently.
+     origin         an origin guard (makeOrigin in origin.mjs) that was given what the agent read for this task. The address the
+                    service asks for is added to it, and its answer comes first: "refuse" aborts (the address stands only where
+                    no person can see it); "hold" does what onHold says.
+     ownerHosts     services the owner named, for the origin guard: an address they ask for is not held for being new.
+     onHold         "abort" (default): a payment a person should look at is not signed; "warn": it goes on and the log says so.
      timeoutMs      how long to wait for each call (default 3500).
      log            a function that receives one object per payment: what was asked, what was found, what was decided.
      api, fetchImpl another origin and another fetch (tests).
@@ -60,7 +65,11 @@ export function hostOf(resource) {
 }
 
 /** GET one of our free JSON routes. Returns the parsed body of a 200; throws on anything else. */
-export async function getJson(path, { api = API, fetchImpl = globalThis.fetch, timeoutMs = 3500 } = {}) {
+export async function getJson(path, o = {}) {
+  try { return await getOnce(path, o); }
+  catch (e) { if ((e && e.name === "AbortError") || !/fetch failed|network|ECONN|socket|HTTP 50[23]/i.test(String((e && e.message) || e))) throw e; await new Promise((r) => setTimeout(r, o.pauseMs ?? 1500)); return getOnce(path, o); }   /* asked again once when the connection failed */
+}
+async function getOnce(path, { api = API, fetchImpl = globalThis.fetch, timeoutMs = 3500 } = {}) {
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
     const res = await fetchImpl(String(api).replace(/\/+$/, "") + path, { method: "GET", headers: { accept: "application/json" }, signal: ac.signal });
@@ -120,12 +129,21 @@ export function makePayeeHook(opts = {}) {
   const onUnavailable = opts.onUnavailable || "warn";
   if (!["warn", "abort", "allow"].includes(onUnavailable)) throw new Error("onUnavailable must be warn, abort or allow");
   if (opts.knownPayees != null && (!Array.isArray(opts.knownPayees) || opts.knownPayees.some((a) => !ADDR.test(lower(a))))) throw new Error("knownPayees must be a list of 0x addresses");
+  const onHold = opts.onHold || "abort", ownerHosts = new Set((opts.ownerHosts || []).map((h) => String(h).toLowerCase()));
+  if (!["abort", "warn"].includes(onHold)) throw new Error("onHold must be abort or warn");
+  if (opts.origin != null && (typeof opts.origin.check !== "function" || typeof opts.origin.asked !== "function")) throw new Error("origin must be made with makeOrigin (origin.mjs)");
   const remember = opts.remember !== false, log = opts.log || (() => {});
   const seen = new Set((opts.knownPayees || []).map(lower));
   return async function onBeforePaymentCreation(context) {
     const req = context?.selectedRequirements || context?.paymentRequirements || context || {};
     const resource = context?.paymentRequired?.resource?.url || req.resource || context?.resource || null;
     const base = { payTo: lower(req.payTo), network: req.network, asset: req.asset, scheme: req.scheme, amount: req.amount, resource, at: new Date().toISOString() };
+    if (opts.origin) {
+      const host = hostOf(resource); opts.origin.asked({ payTo: req.payTo, host, sentBy: host && ownerHosts.has(host) ? "owner" : null });
+      const o = opts.origin.check(req.payTo), reason = "Agentic Finance Guard: " + (o.answer === "refuse" ? "not paid. " : "a person should look first. ") + o.why;
+      if (o.answer === "refuse" || (o.answer === "hold" && onHold === "abort")) { log({ ...base, decision: "abort", findings: ["origin_" + o.answer], origin: o, reason }); return { abort: true, reason }; }
+      if (o.answer === "hold") log({ ...base, decision: "note", findings: ["origin_hold"], origin: o, reason: "WARN " + reason });
+    }
     const r = await checkPayee({ payTo: req.payTo, network: req.network, resource, knownPayees: [...seen], site: opts.site !== false, homeFirst: abortOn.includes("lookalike"), api: opts.api, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs });
     if (r.findings.includes("not_an_address")) { log({ ...base, decision: "abort", findings: r.findings, reason: reasonOf(r, "not_an_address") }); return { abort: true, reason: reasonOf(r, "not_an_address") }; }
     if (!r.checked) { log({ ...base, decision: "allow", findings: [], reason: "another network than Base: not checked" }); return; }

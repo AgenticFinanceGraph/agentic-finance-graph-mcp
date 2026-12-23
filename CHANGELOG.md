@@ -1,5 +1,14 @@
 # Changelog
 
+## Package 0.3.15 — 23 December 2026
+
+- **Where did this payment address come from?** `makeOrigin()` in `bin/origin.mjs`: hand over what the agent read for a task (a page, a mail, an invoice, a tool's answer), the owner's list and earlier payees, and ask before the payment. An address that stands only where no person can see it is refused; one the agent knows only from something it read is held for a person ([`guard.origin.v1`](https://agenticfinancegraph.com/def/guard.origin.v1)). It runs on your side and sends nothing.
+- `makePayeeHook({ origin, ownerHosts, onHold })` asks it before the scheme signs.
+- `afg origin <file>` lists every payment address in a file and says whether a person can see it.
+- When the connection to us fails, both hooks ask a second time after a short pause before they follow `onUnavailable`.
+- **`recommended-v4`** is known to the Gate hook and the command line: an address made for one payment is counted by the receiver behind it. `recommended-v3` is unchanged.
+- The payee facts are read under [`payee.facts.v8`](https://agenticfinancegraph.com/def/payee.facts.v8) since 23 December 2026 (server side; nothing to install).
+
 ## Package 0.3.14 — 13 December 2026
 
 - **Thirteen payee facts.** `payee_facts` and `afg facts` are read under [`payee.facts.v7`](https://agenticfinancegraph.com/def/payee.facts.v7) since 13 December 2026, 04:13 UTC (server side; nothing to install for MCP clients). The thirteenth, `spend_permission`, says whether another address holds a spend permission in force on the payee, so it can take money from it without a new signature, with the spender and the allowance. No named Gate policy acts on it; your own policy may set `refuse_conditions.spend_permission` to `block`, `warn` or `log`. Since 12 December ([`payee.facts.v6`](https://agenticfinancegraph.com/def/payee.facts.v6)) an address with very many transfers is read over the longest stretch the node answers.
