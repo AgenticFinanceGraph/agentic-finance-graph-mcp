@@ -152,10 +152,11 @@ export function makePayeeHook(opts = {}) {
     /* the planted answer is the one this hook exists for: without it the operator's choice decides */
     if (r.unavailable.some((u) => u.startsWith("planted")) && abortOn.includes("planted")) {
       const reason = "Agentic Finance Graph: the planted-copy check did not answer (" + r.unavailable.join("; ") + ")";
-      if (onUnavailable === "abort") { log({ ...base, decision: "abort", findings: r.findings, unavailable: r.unavailable, reason }); return { abort: true, reason }; }
+      /* 0.3.16: past the limit of checks a minute (HTTP 429) an address this hook has not checked before stops; that is not our outage */
+      const limited = r.unavailable.some((u) => /HTTP 429/.test(u)) && !seen.has(r.address) && onUnavailable !== "allow";
+      if (onUnavailable === "abort" || limited) { const why = limited ? reason + ". The limit of checks a minute is reached, and this address was not checked before." : reason; log({ ...base, decision: "abort", findings: r.findings, unavailable: r.unavailable, reason: why }); return { abort: true, reason: why }; }
       log({ ...base, decision: "allow", findings: r.findings, lookalike_of: r.lookalike_of, site: r.site, unavailable: r.unavailable, reason: onUnavailable === "warn" ? "WARN " + reason : reason });
-      if (remember) seen.add(r.address);
-      return;
+      return;   /* 0.3.16: an address that was not checked is not remembered as a known one */
     }
     log({ ...base, decision: "allow", findings: r.findings, planted: r.planted, lookalike_of: r.lookalike_of, site: r.site, unavailable: r.unavailable, reason: r.findings.length ? "found and not in abortOn: " + r.findings.join(", ") : "not a planted copy by the list or by the account's code, and no look-alike of an address paid before. That is all this says." });
     if (remember) seen.add(r.address);

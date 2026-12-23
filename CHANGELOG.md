@@ -1,5 +1,11 @@
 # Changelog
 
+## Package 0.3.16 — 23 December 2026
+
+- **Your own limit.** `makeGateHook({ key })` sends your key for the Gate: its own number of checks a minute and a month, instead of 30 a minute for one internet address. Keep the key where the model you guard cannot read it.
+- **Past the limit a payment no longer goes on unchecked.** An agent in a loop reaches the limit first. Now an address the Gate allowed in the last ten minutes goes on, up to that amount and until such payments add up to one dollar in an hour (`uncheckedUsd`); every other payment stops. `onLimit: "abort"` stops all of them, `"warn"` is the earlier behaviour. `onUnavailable` still decides when we cannot be reached.
+- `makePayeeHook`: past the limit an address it has not checked before stops, and an address that could not be checked is no longer remembered as a known one.
+
 ## Package 0.3.15 — 23 December 2026
 
 - **Where did this payment address come from?** `makeOrigin()` in `bin/origin.mjs`: hand over what the agent read for a task (a page, a mail, an invoice, a tool's answer), the owner's list and earlier payees, and ask before the payment. An address that stands only where no person can see it is refused; one the agent knows only from something it read is held for a person ([`guard.origin.v1`](https://agenticfinancegraph.com/def/guard.origin.v1)). It runs on your side and sends nothing.
