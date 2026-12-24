@@ -105,7 +105,7 @@ npx -y agentic-finance-graph chaincheck 57067
 npx -y agentic-finance-graph logwatch
 npx -y agentic-finance-graph pattern 57657
 npx -y agentic-finance-graph facts 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 45978 100
-npx -y agentic-finance-graph gate 45978 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 100 recommended-v4
+npx -y agentic-finance-graph gate 45978 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 100 recommended-v5
 npx -y agentic-finance-graph pass 57657
 npx -y agentic-finance-graph blast 57657
 npx -y agentic-finance-graph booksverify 57657 2026-10
@@ -151,12 +151,17 @@ npm install agentic-finance-graph
 import { makeGateHook } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
 client.onBeforePaymentCreation(makeGateHook({
   agent: "45978",
-  policy_name: "recommended-v4",
+  policy_name: "recommended-v5",              // from package 0.5.0; recommended-v4 before
   abortOn: ["block"],
   client_ref: process.env.AFG_CLIENT_REF,   // a random string you create once, for example: openssl rand -hex 16
   log: console.log,
+  onAlert: (a) => sendToMyChat(a.text),       // your own function; only what a person should see (0.5.0)
 }));
 ```
+
+**A warning that reaches a person (package 0.5.0).** A log keeps everything, so nobody reads it. `onAlert` is called only when a payment goes on with a warning (`warned`), was stopped (`stopped`), or went on without a check (`not_checked`). `a.text` is one plain sentence with a link to the proof; `a.reasons`, `a.usd`, `a.payTo`, `a.proof` and `a.good_until` come beside it. The same address with the same reasons rings once an hour. The hook does not wait for your function, and if it fails the payment is not affected.
+
+**A yes is good for ten minutes ([`gate.answer.validity.v1`](https://agenticfinancegraph.com/def/gate.answer.validity.v1)).** Every answer that is not a block carries `good_until`. The hook asks right before the payment is signed, so it needs nothing from you. If your program holds a payment for a person after the check, ask again.
 
 **Where did the address come from?** A page or an invoice can carry a payment address that no person sees. Give the guard what the agent read, and it answers before the payment, on your side:
 
@@ -193,6 +198,18 @@ The hook prices USDC, USDT and DAI on Base. A payment in another token or on ano
 - **Where the head is kept:** `~/.afg-statement-log.json` by default. `AFG_LOG_PUBKEY` pins the key.
 
 Or install it once: `npm install -g agentic-finance-graph`, then run `afg state`.
+
+## Do you sell over x402? Test your own shop (0.5.0)
+
+```
+npx agentic-finance-graph shop-test https://shop.example/api/thing
+```
+
+The command asks your route for its terms, then pays wrongly about 17 times and shows which payments your shop accepts: one unit less than the price, somebody else's address, an expired signature, another token or network, the buyer's own lower price in the terms, a wallet without money, the same payment twice. A [study of 300 x402 projects](https://arxiv.org/abs/2612.36511) confirmed 77 new mistakes; in 43% of them the goods leave before the money is there.
+
+No money can move. Each payment is signed with a key made up for this run, for an address that holds nothing. A shop on your own computer or local network is tried at once. For any other shop the command first gives you one line to put at `/.well-known/x402-shop-test.txt`, so it cannot be pointed at a stranger. It ends with exit code 1 when something was accepted, so it can stand in a build.
+
+If your shop gives every payment the same answer as a request without one, the command says that the run proves nothing. What a refusal means: nothing was handed over. It does not say which of your checks refused; your shop's own words stand beside each line. For POST routes: `--method POST --body '{"a":1}'`.
 
 ## Agent Books: a statement of one agent's money that anyone can check (since 13 Nov 2026)
 
@@ -278,7 +295,7 @@ Base reads [Builder Codes](https://docs.base.org/specifications/builder-codes/ov
 ```js
 import { makeGateHook, makeServiceCodeExtension } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
 
-client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v4" }));
+client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v5" }));
 client.registerExtension(makeServiceCodeExtension(["bc_your_own_code"]));   // yours first, ours after it
 ```
 
