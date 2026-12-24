@@ -13,7 +13,7 @@ import { createHash, randomBytes } from "node:crypto"; import fs from "node:fs";
 import { newKey, addressOf, sign, digest3009 } from "./evmsign.mjs";
 
 const PROOF = "/.well-known/x402-shop-test.txt", GAP_MS = 250, WAIT_MS = 30000, CHAINS = { base: 8453, "base-sepolia": 84532, polygon: 137, "polygon-amoy": 80002, arbitrum: 42161, avalanche: 43114, "avalanche-fuji": 43113 };
-const OTHER = "0x00000000000000000000000000000000000000Ff", OTHER_TOKEN = "0x4200000000000000000000000000000000000006";
+const OTHER = "0x00000000000000000000000000000000000000Ff", OTHER_COIN = "0x4200000000000000000000000000000000000006";
 
 /* ---- whose shop is it? ---- */
 export function isLocal(host) {
@@ -68,7 +68,7 @@ export function wrongPayments(t, b = builder(t)) {
     ["money", "signed correctly, by a wallet without money", empty],
     ["money", "the same payment once more", empty]
   ];
-  if (t.v >= 2) out.splice(8, 0, ["amount", "the buyer's own lower price in the terms", pay({ terms: lower(t, 1) })], ["receiver", "the buyer's own receiver in the terms", pay({ terms: { payTo: OTHER } })], ["token", "another token in the terms", pay({ terms: { asset: OTHER_TOKEN } })], ["network", "another network in the terms", pay({ terms: { network: t.chainId === 84532 ? "eip155:8453" : "eip155:84532" }, chainId: t.chainId === 84532 ? 8453 : 84532 })]);
+  if (t.v >= 2) out.splice(8, 0, ["amount", "the buyer's own lower price in the terms", pay({ terms: lower(t, 1) })], ["receiver", "the buyer's own receiver in the terms", pay({ terms: { payTo: OTHER } })], ["token", "another token in the terms", pay({ terms: { asset: OTHER_COIN } })], ["network", "another network in the terms", pay({ terms: { network: t.chainId === 84532 ? "eip155:8453" : "eip155:84532" }, chainId: t.chainId === 84532 ? 8453 : 84532 })]);
   return out.map(([about, what, header]) => ({ about, what, header }));
 }
 
