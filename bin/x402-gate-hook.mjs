@@ -33,6 +33,10 @@
 
      makeGateHook({ agent: "45978", policy_name: "recommended-v5", onAlert: (a) => sendToMyChat(a.text) })
 
+   maxValidSeconds (0.5.1; default 3600): how long a signature may stay good. Whoever holds a signed payment can send it to
+   the chain until it ends. When a shop asks for longer, the log and onAlert say so ("long_signature"), and with
+   onLongSignature: "abort" the payment stops. On 24 December 2026 none of 221 shops asked for more than an hour.
+
    good_until (gate.answer.validity.v1): a yes is good for ten minutes. This hook asks right before the payment is
    signed, so it needs nothing from you; if your program holds a payment for a person after the check, ask again.
 
@@ -172,18 +176,19 @@ const ALERT_AGAIN_MS = 3600e3, shortAddr = (a) => (/^0x[0-9a-f]{40}$/.test(a) ? 
 export function makeAlerter(onAlert, { now = () => Date.now(), agent } = {}) {
   const seen = new Map();   /* address, kind and rules (without their figures) -> when it last rang, and how often it came since */
   return (d) => {
-    const stopped = d.decision === "abort", kind = stopped ? "stopped" : d.gate === "warn" ? "warned" : /^WARN /.test(d.reason || "") ? "not_checked" : null; if (!kind) return;
+    const stopped = d.decision === "abort", kind = d.long_signature ? (stopped ? "stopped" : "long_signature") : stopped ? "stopped" : d.gate === "warn" ? "warned" : /^WARN /.test(d.reason || "") ? "not_checked" : null; if (!kind) return;
     const reasons = Array.isArray(d.pin_reasons) && d.decided_by === "pin" ? d.pin_reasons : d.reasons || [], t = now();
     const key = [kind, d.payTo, ...(reasons.length ? [...new Set(reasons.map(plainReason))].sort() : [stopped && !d.gate ? "unchecked" : ""])].join("|"), had = seen.get(key);
     if (had && t - had.t < ALERT_AGAIN_MS) { had.n++; return; }
     seen.delete(key); seen.set(key, { t, n: 0 }); if (seen.size > 1000) seen.delete(seen.keys().next().value);
     const id = (d.facts && d.facts.decision_id) || null, sum = d.usd == null ? "a sum that could not be read" : "$" + String(Number(Number(d.usd).toFixed(6))), why = [...new Set(reasons.map(plainReason))].join("; ") || String(d.reason || "no reason given").replace(/^WARN /, "");
-    const text = "Agent " + agent + (stopped ? ": the payment of " + sum + " to " + shortAddr(d.payTo) + " was stopped: " : " goes on to pay " + sum + " to " + shortAddr(d.payTo) + (kind === "warned" ? ", with a warning: " : ", without a check: ")) + why + "." + (id ? " See https://agenticfinanceguard.com/proof?id=" + id : "");
+    const text = "Agent " + agent + (stopped ? ": the payment of " + sum + " to " + shortAddr(d.payTo) + " was stopped: " : " goes on to pay " + sum + " to " + shortAddr(d.payTo) + (kind === "warned" ? ", with a warning: " : kind === "long_signature" ? ", and signs for a long time: " : ", without a check: ")) + why + "." + (id ? " See https://agenticfinanceguard.com/proof?id=" + id : "");
     const a = { kind, text, went_on: !stopped, agent, payTo: d.payTo, usd: d.usd ?? null, reasons, decision_id: id, proof: id ? "https://agenticfinanceguard.com/proof?id=" + id : null, good_until: (d.facts && d.facts.good_until) || null, same_in_last_hour: had ? had.n : 0, at: d.at };
     try { const r = onAlert(a); if (r && typeof r.then === "function") r.then(null, () => {}); } catch { /* an alert that fails changes nothing about the payment */ }
   };
 }
 
+const span = (s) => { const p = (n, w) => n + " " + w + (n === 1 ? "" : "s"); return s < 5400 ? p(Math.round(s / 60), "minute") : s < 172800 ? p(Math.round(s / 3600), "hour") : p(Math.round(s / 86400), "day"); };
 export function makeGateHook(opts = {}) {
   if (!opts.agent) throw new Error("makeGateHook: `agent` is required (your agent's token id, slug or bound wallet)");
   if (opts.policy_name && !POLICIES.includes(opts.policy_name)) throw new Error(`unknown policy_name ${opts.policy_name}; known: ${POLICIES.join(", ")}`);
@@ -202,6 +207,10 @@ export function makeGateHook(opts = {}) {
   if (typeof uncheckedUsd !== "number" || !(uncheckedUsd >= 0)) throw new Error("uncheckedUsd must be a number of US dollars, 0 or more");
   const allowedAt = new Map(); let unchecked = [];   /* what the Gate allowed lately, and what went on without an answer */
   const minUsd = opts.minUsd ?? 0;
+  /* 0.5.1: how long a signature may stay good. Whoever holds it can send it until then. On 24 December 2026 none of 221 shops asked for more than an hour. */
+  const maxValidSeconds = opts.maxValidSeconds ?? 3600, onLongSignature = opts.onLongSignature || "warn";
+  if (typeof maxValidSeconds !== "number" || !(maxValidSeconds > 0)) throw new Error("maxValidSeconds must be a number of seconds above 0");
+  if (!["warn", "abort"].includes(onLongSignature)) throw new Error("onLongSignature must be warn or abort");
   if (opts.onAlert != null && typeof opts.onAlert !== "function") throw new Error("onAlert must be a function: it gets one object for each payment a person should see");
   const write = opts.log || (() => {}), alert = opts.onAlert ? makeAlerter(opts.onAlert, { now, agent: opts.agent }) : null;
   const log = (d) => { if (alert) alert(d); write(d); };
@@ -215,6 +224,12 @@ export function makeGateHook(opts = {}) {
     const signed = signedAmount(req);
     const usd = usdOf(req.asset, signed, req.network);
     base.signed_amount = signed; base.usd = usd;
+    const good = Number(req.maxTimeoutSeconds); if (good > 0) base.valid_seconds = good;
+    if (good > maxValidSeconds) {
+      const what = "this shop asks for a signature that stays good for " + span(good) + ", and until then whoever holds it can send it";
+      if (onLongSignature === "abort") { const reason = "Agentic Finance Guard: " + what; log({ ...base, decision: "abort", long_signature: true, reason }); return { abort: true, reason }; }
+      log({ ...base, decision: "allow", long_signature: true, reason: "WARN " + what });
+    }
     if (usd != null && usd < minUsd) { log({ ...base, decision: "allow", reason: `under ${minUsd} USD, not checked` }); return; }
     if (usd == null) {
       const reason = "not checked: the Gate reads USD stablecoins on Base, and this payment is on " + (req.network || "an unnamed network") + " in " + (req.asset || "an unnamed token");

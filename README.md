@@ -207,6 +207,16 @@ The hook prices USDC, USDT and DAI on Base. A payment in another token or on ano
 
 Or install it once: `npm install -g agentic-finance-graph`, then run `afg state`.
 
+## Who can use this signature? (0.5.1)
+
+To pay over x402 your agent signs a payment and hands the signature over. Until it ends, whoever holds it can send it to the chain. Put the header, or what a wallet shows before it signs, into a file:
+
+```
+npx agentic-finance-graph signature payment.txt
+```
+
+It says who can use it, for how much and until when, and it tells a payment from a permit that opens the wallet. It reads x402 payments (exact and upto) and the permits of EIP-2612 and Permit2, on your computer. `makeGateHook` says by itself when a shop asks for a signature that stays good for more than an hour (`maxValidSeconds`; with `onLongSignature: "abort"` the payment stops).
+
 ## Do you sell over x402? Test your own shop (0.5.0)
 
 ```

@@ -1,5 +1,11 @@
 # Changelog
 
+## Package 0.5.1 — 24 December 2026
+
+- **Who can use this signature? `afg signature`.** Give it a file with a PAYMENT-SIGNATURE or X-PAYMENT header, or with the JSON a wallet shows before it signs, and it says who can use it, for how much and until when. It reads x402 payments (exact and upto) and the permits of EIP-2612 and Permit2, on your computer. In code: `readSignature` from `agentic-finance-graph/bin/signature.mjs`. The same reader stands on [Agentic Finance Guard](https://agenticfinanceguard.com/ai-agent-security#signature).
+- **A shop that asks for a long signature is said.** Whoever holds a signed payment can send it to the chain until it ends. When a shop asks for one that stays good for more than an hour, `makeGateHook` writes it to the log and calls `onAlert` (`long_signature`). `maxValidSeconds` sets another limit, `onLongSignature: "abort"` stops the payment. On 24 December 2026 none of 221 shops asked for more than an hour.
+- `afg shop-test --help` prints the help and nothing else.
+
 ## Package 0.5.0 — 24 December 2026
 
 - **A free test for sellers: `shop-test`.** `npx agentic-finance-graph shop-test https://shop.example/api/thing` sends about 17 wrong x402 payments to your own shop (one unit less than the price, another receiver, expired, another token or network, the buyer's own lower price in the terms, a wallet without money, the same payment twice) and shows which ones it accepts. No money can move: each payment is signed with a key made up for that run, for an address that holds nothing. A shop on your computer or your local network is tried at once; any other shop has to show one line at `/.well-known/x402-shop-test.txt` first, so nobody can point it at a stranger. It knows the scheme `exact` with a signed USDC transfer (EIP-3009) on EVM networks, x402 versions 1 and 2. A refusal says that nothing was handed over, not which check refused; when every payment gets the same answer as a request without one, the run is called inconclusive.
