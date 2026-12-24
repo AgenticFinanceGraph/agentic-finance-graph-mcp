@@ -1,6 +1,6 @@
 # Changelog
 
-## Package 0.5.0 — not released yet
+## Package 0.5.0 — 24 December 2026
 
 - **A free test for sellers: `shop-test`.** `npx agentic-finance-graph shop-test https://shop.example/api/thing` sends about 17 wrong x402 payments to your own shop (one unit less than the price, another receiver, expired, another token or network, the buyer's own lower price in the terms, a wallet without money, the same payment twice) and shows which ones it accepts. No money can move: each payment is signed with a key made up for that run, for an address that holds nothing. A shop on your computer or your local network is tried at once; any other shop has to show one line at `/.well-known/x402-shop-test.txt` first, so nobody can point it at a stranger. It knows the scheme `exact` with a signed USDC transfer (EIP-3009) on EVM networks, x402 versions 1 and 2. A refusal says that nothing was handed over, not which check refused; when every payment gets the same answer as a request without one, the run is called inconclusive.
 - **`recommended-v5`** is known to the Gate hook. The hook keeps its own list of names and refuses one it does not know when your program starts; up to 0.4.0 the newest name on that list is `recommended-v4`. Through the API, MCP and `afg gate` the name works in every version.
