@@ -105,7 +105,7 @@ npx -y agentic-finance-graph chaincheck 57067
 npx -y agentic-finance-graph logwatch
 npx -y agentic-finance-graph pattern 57657
 npx -y agentic-finance-graph facts 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 45978 100
-npx -y agentic-finance-graph gate 45978 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 100 recommended-v4
+npx -y agentic-finance-graph gate 45978 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 100 recommended-v5
 npx -y agentic-finance-graph pass 57657
 npx -y agentic-finance-graph blast 57657
 npx -y agentic-finance-graph booksverify 57657 2026-10
@@ -151,12 +151,17 @@ npm install agentic-finance-graph
 import { makeGateHook } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
 client.onBeforePaymentCreation(makeGateHook({
   agent: "45978",
-  policy_name: "recommended-v4",
+  policy_name: "recommended-v5",              // from package 0.5.0; recommended-v4 before
   abortOn: ["block"],
   client_ref: process.env.AFG_CLIENT_REF,   // a random string you create once, for example: openssl rand -hex 16
   log: console.log,
+  onAlert: (a) => sendToMyChat(a.text),       // your own function; only what a person should see (0.5.0)
 }));
 ```
+
+**A warning that reaches a person (package 0.5.0).** A log keeps everything, so nobody reads it. `onAlert` is called only when a payment goes on with a warning (`warned`), was stopped (`stopped`), or went on without a check (`not_checked`). `a.text` is one plain sentence with a link to the proof; `a.reasons`, `a.usd`, `a.payTo`, `a.proof` and `a.good_until` come beside it. The same address with the same reasons rings once an hour. The hook does not wait for your function, and if it fails the payment is not affected.
+
+**A yes is good for ten minutes ([`gate.answer.validity.v1`](https://agenticfinancegraph.com/def/gate.answer.validity.v1)).** Every answer that is not a block carries `good_until`. The hook asks right before the payment is signed, so it needs nothing from you. If your program holds a payment for a person after the check, ask again.
 
 **Where did the address come from?** A page or an invoice can carry a payment address that no person sees. Give the guard what the agent read, and it answers before the payment, on your side:
 
@@ -290,7 +295,7 @@ Base reads [Builder Codes](https://docs.base.org/specifications/builder-codes/ov
 ```js
 import { makeGateHook, makeServiceCodeExtension } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
 
-client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v4" }));
+client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v5" }));
 client.registerExtension(makeServiceCodeExtension(["bc_your_own_code"]));   // yours first, ours after it
 ```
 

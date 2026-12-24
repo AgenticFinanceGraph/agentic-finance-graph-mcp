@@ -12,17 +12,29 @@
 
      // npm install agentic-finance-graph
      import { makeGateHook } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
-     client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v4", abortOn: ["block"] }));
+     client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v5", abortOn: ["block"] }));
 
    Options: agent (your agent's token id, slug or bound wallet; required), policy_name (log-only | balanced | recommended |
-   recommended-v3 | recommended-v4 | strict) or policy (your own object in the AP2 vocabulary), abortOn (decisions that abort; default
+   recommended-v3 | recommended-v4 | recommended-v5 | strict) or policy (your own object in the AP2 vocabulary), abortOn (decisions that abort; default
    ["block"]), onUnavailable ("warn" allows and logs when AFG cannot be reached, the default; "abort" fails closed;
    "allow" fails open silently), key (your key for the Gate, afgg_…: its own limit instead of 30 checks a minute for one
    internet address; keep it out of the model's reach), onLimit (when the limit of checks a minute is reached; "known",
    the default: an address the Gate allowed in the last ten minutes goes on, up to that amount and until such payments
    add up to uncheckedUsd in an hour (default 1 dollar), and any other payment stops; "abort": every payment stops;
    "warn": payments go on unchecked and the log says so), minUsd (skip the call below this value), client_ref (see below), log (a function
-   receiving one object per decision), url (the MCP endpoint), fetchImpl and timeoutMs (tests).
+   receiving one object per decision), onAlert (see below), url (the MCP endpoint), fetchImpl and timeoutMs (tests).
+
+   onAlert (0.5.0): a function called only for what a person should see, so that a warning does not end in a log nobody
+   reads: a payment that goes on with a warning ("warned"), one that was stopped ("stopped"), and one that went on
+   without a check ("not_checked"). It gets { kind, text, went_on, agent, payTo, usd, reasons, decision_id, proof,
+   good_until, same_in_last_hour, at }; text is one plain sentence to send as it is. The same address with the same
+   reasons rings once an hour; the log keeps every one. It is not waited for, and if it fails the payment is not
+   affected.
+
+     makeGateHook({ agent: "45978", policy_name: "recommended-v5", onAlert: (a) => sendToMyChat(a.text) })
+
+   good_until (gate.answer.validity.v1): a yes is good for ten minutes. This hook asks right before the payment is
+   signed, so it needs nothing from you; if your program holds a payment for a person after the check, ask again.
 
    Since 13 Nov 2026 each decision object passed to log carries receipt: the Gate's signed receipt (agent, payee, amount,
    the policy by name and by the SHA-256 of all its limits, decision, reasons, time; Ed25519; gate.receipt.v2 since
@@ -79,7 +91,7 @@ export function makeServiceCodeExtension(own = [], { afg = true } = {}) {
 
 export const MCP_URL = "https://agenticfinancegraph.com/mcp";
 export const DECISIONS = ["block", "warn", "log", "allow"];
-export const POLICIES = ["log-only", "balanced", "recommended", "recommended-v3", "recommended-v4", "strict"];
+export const POLICIES = ["log-only", "balanced", "recommended", "recommended-v3", "recommended-v4", "recommended-v5", "strict"];
 export const KNOWN_SCHEMES = ["exact", "batch-settlement"];
 export const CLIENT_REF = /^[A-Za-z0-9_.-]{16,64}$/;
 
@@ -144,6 +156,23 @@ export function abortReason(check, decision) {
   return `AFG gate_check: ${decision} (${(check.reasons || []).join(", ") || "no reason"}; policy ${check.policy?.name}${pinNote}; ${tail})`;
 }
 
+const ALERT_AGAIN_MS = 3600e3, shortAddr = (a) => (/^0x[0-9a-f]{40}$/.test(a) ? a.slice(0, 6) + "\u2026" + a.slice(-4) : a || "an address that could not be read");
+/** Turns the log's objects into alerts for a person. Never throws, never waits. */
+export function makeAlerter(onAlert, { now = () => Date.now(), agent } = {}) {
+  const seen = new Map();   /* address, kind and rules (without their figures) -> when it last rang, and how often it came since */
+  return (d) => {
+    const stopped = d.decision === "abort", kind = stopped ? "stopped" : d.gate === "warn" ? "warned" : /^WARN /.test(d.reason || "") ? "not_checked" : null; if (!kind) return;
+    const reasons = Array.isArray(d.pin_reasons) && d.decided_by === "pin" ? d.pin_reasons : d.reasons || [], t = now();
+    const key = [kind, d.payTo, ...(reasons.length ? reasons.map((r) => String(r).split(":")[0]).sort() : [stopped && !d.gate ? "unchecked" : ""])].join("|"), had = seen.get(key);
+    if (had && t - had.t < ALERT_AGAIN_MS) { had.n++; return; }
+    seen.delete(key); seen.set(key, { t, n: 0 }); if (seen.size > 1000) seen.delete(seen.keys().next().value);
+    const id = (d.facts && d.facts.decision_id) || null, sum = d.usd == null ? "a sum that could not be read" : "$" + String(Number(Number(d.usd).toFixed(6))), why = reasons.join(", ") || String(d.reason || "no reason given").replace(/^WARN /, "");
+    const text = "Agent " + agent + (stopped ? ": the payment of " + sum + " to " + shortAddr(d.payTo) + " was stopped: " : " goes on to pay " + sum + " to " + shortAddr(d.payTo) + (kind === "warned" ? ", with a warning: " : ", without a check: ")) + why + "." + (id ? " See https://agenticfinanceguard.com/proof?id=" + id : "");
+    const a = { kind, text, went_on: !stopped, agent, payTo: d.payTo, usd: d.usd ?? null, reasons, decision_id: id, proof: id ? "https://agenticfinanceguard.com/proof?id=" + id : null, good_until: (d.facts && d.facts.good_until) || null, same_in_last_hour: had ? had.n : 0, at: d.at };
+    try { const r = onAlert(a); if (r && typeof r.then === "function") r.then(null, () => {}); } catch { /* an alert that fails changes nothing about the payment */ }
+  };
+}
+
 export function makeGateHook(opts = {}) {
   if (!opts.agent) throw new Error("makeGateHook: `agent` is required (your agent's token id, slug or bound wallet)");
   if (opts.policy_name && !POLICIES.includes(opts.policy_name)) throw new Error(`unknown policy_name ${opts.policy_name}; known: ${POLICIES.join(", ")}`);
@@ -162,7 +191,9 @@ export function makeGateHook(opts = {}) {
   if (typeof uncheckedUsd !== "number" || !(uncheckedUsd >= 0)) throw new Error("uncheckedUsd must be a number of US dollars, 0 or more");
   const allowedAt = new Map(); let unchecked = [];   /* what the Gate allowed lately, and what went on without an answer */
   const minUsd = opts.minUsd ?? 0;
-  const log = opts.log || (() => {});
+  if (opts.onAlert != null && typeof opts.onAlert !== "function") throw new Error("onAlert must be a function: it gets one object for each payment a person should see");
+  const write = opts.log || (() => {}), alert = opts.onAlert ? makeAlerter(opts.onAlert, { now, agent: opts.agent }) : null;
+  const log = (d) => { if (alert) alert(d); write(d); };
   return async function onBeforePaymentCreation(context) {
     const req = context?.selectedRequirements || context?.paymentRequirements || context || {};
     const payTo = String(req.payTo || "").toLowerCase();
@@ -195,7 +226,7 @@ export function makeGateHook(opts = {}) {
     }
     const decision = check.decision;
     const pending = check.context?.pending ?? null;
-    const facts = { kind: check.facts?.kind ?? null, paid_by_registered_agents: check.facts?.pop ?? null, frozen: !!check.facts?.frozen, v2: check.score_v2 ? { level: check.score_v2.level, reasons: check.score_v2.reasons } : null, as_of: check.as_of || null, decision_id: check.decision_id || null };
+    const facts = { kind: check.facts?.kind ?? null, paid_by_registered_agents: check.facts?.pop ?? null, frozen: !!check.facts?.frozen, v2: check.score_v2 ? { level: check.score_v2.level, reasons: check.score_v2.reasons } : null, as_of: check.as_of || null, good_until: check.good_until || null, decision_id: check.decision_id || null };
     const pinned = pinOf(check);
     if (abortOn.includes(decision)) { const reason = abortReason(check, decision); log({ ...base, decision: "abort", gate: decision, reasons: check.reasons, facts, pending, receipt: check.receipt || null, ...pinned }); return { abort: true, reason }; }
     if (decision === "allow") { allowedAt.delete(payTo); allowedAt.set(payTo, { t: now(), usd }); if (allowedAt.size > 1000) allowedAt.delete(allowedAt.keys().next().value); } else allowedAt.delete(payTo);
