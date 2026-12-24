@@ -8,7 +8,7 @@ Read-only and free. Nothing here can move funds, and nothing here needs a key.
 
 **Website:** [agenticfinancegraph.com](https://agenticfinancegraph.com) · **Setup guide:** [MCP server, step by step](https://agenticfinancegraph.com/mcp-server) · **Definitions:** [every figure, defined](https://agenticfinancegraph.com/def)
 
-**Listed in:** the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=com.agenticfinancegraph) as `com.agenticfinancegraph/agentic-finance-graph` (publisher verified by domain) · [Smithery](https://smithery.ai/search?q=agentic%20finance%20graph) · [Glama](https://glama.ai/mcp/connectors/com.agenticfinancegraph/agentic-finance-graph) (health-checked) · the paid evidence packs in the [Coinbase x402 Bazaar](https://docs.cdp.coinbase.com/x402/bazaar) and on [x402scan](https://www.x402scan.com)
+**Listed in:** the [official MCP Registry](https://registry.modelcontextprotocol.io/?q=com.agenticfinancegraph) as `com.agenticfinancegraph/agentic-finance-graph` (publisher verified by domain) · [Claude's connector directory](https://claude.ai/directory/agentic-finance-graph) · [Glama](https://glama.ai/mcp/servers/AgenticFinanceGraph/agentic-finance-graph-mcp) · [LobeHub](https://lobehub.com/mcp/agenticfinancegraph-agentic-finance-graph-mcp) · the paid evidence packs in the [Coinbase x402 Bazaar](https://docs.cdp.coinbase.com/x402/bazaar) and on [x402scan](https://www.x402scan.com)
 
 ## One minute: who is your AI agent paying?
 
