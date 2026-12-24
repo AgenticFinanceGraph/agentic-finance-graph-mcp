@@ -65,10 +65,11 @@ test("a refused address is not remembered", async () => {
   assert.equal(await hook(ctx(PAID)), undefined);                       /* PAID looks like COPY, and COPY was never let through */
 });
 
-test("another network than Base goes on unchecked and calls nobody", async () => {
-  const f = fake({}), logs = [];
-  assert.equal(await makePayeeHook({ fetchImpl: f, log: (o) => logs.push(o) })(ctx(COPY, { req: { network: "eip155:1" } })), undefined);
-  assert.deepEqual(f.asked, []); assert.match(logs[0].reason, /not checked/);
+test("another network than Base stops and calls nobody; with onUncheckable warn it goes on and says so", async () => {
+  const f = fake({}), logs = [], other = ctx(COPY, { req: { network: "eip155:1" } });
+  const r = await makePayeeHook({ fetchImpl: f, log: (o) => logs.push(o) })(other); assert.equal(r.abort, true); assert.match(r.reason, /not checked.*eip155:1/); assert.equal(logs[0].unchecked, true);
+  assert.equal(await makePayeeHook({ fetchImpl: f, onUncheckable: "warn", log: (o) => logs.push(o) })(other), undefined);
+  assert.deepEqual(f.asked, []); assert.match(logs[1].reason, /^WARN not checked/); assert.throws(() => makePayeeHook({ onUncheckable: "yes" }), /onUncheckable/);
 });
 
 test("payTo that is not an address aborts", async () => {

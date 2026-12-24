@@ -155,6 +155,8 @@ export function makeGateHook(opts = {}) {
   if (opts.client_ref != null && (typeof opts.client_ref !== "string" || !CLIENT_REF.test(opts.client_ref))) throw new Error("client_ref must be 16 to 64 characters: letters, digits, underscore, dot or hyphen");
   /* the message never repeats the value: it may be a key with a typing mistake */
   if (opts.key != null && (typeof opts.key !== "string" || !GATE_KEY.test(opts.key))) throw new Error("key must be a Gate key (it begins with afgg_ and has 48 characters)");
+  /* 0.4.0: a payment this hook cannot check (another network, a token it has no price for) is not a checked payment */
+  const onUncheckable = opts.onUncheckable || "abort"; if (!["abort", "warn"].includes(onUncheckable)) throw new Error("onUncheckable must be abort or warn");
   const onLimit = opts.onLimit || "known", uncheckedUsd = opts.uncheckedUsd ?? 1, now = opts.now || (() => Date.now());
   if (!["known", "abort", "warn"].includes(onLimit)) throw new Error("onLimit must be known, abort or warn");
   if (typeof uncheckedUsd !== "number" || !(uncheckedUsd >= 0)) throw new Error("uncheckedUsd must be a number of US dollars, 0 or more");
@@ -172,9 +174,13 @@ export function makeGateHook(opts = {}) {
     const usd = usdOf(req.asset, signed, req.network);
     base.signed_amount = signed; base.usd = usd;
     if (usd != null && usd < minUsd) { log({ ...base, decision: "allow", reason: `under ${minUsd} USD, not checked` }); return; }
-    if (usd == null) { log({ ...base, decision: "allow", reason: "unpriced asset or other network: the Gate prices USD stablecoins on Base; not checked" }); return; }
+    if (usd == null) {
+      const reason = "not checked: the Gate reads USD stablecoins on Base, and this payment is on " + (req.network || "an unnamed network") + " in " + (req.asset || "an unnamed token");
+      if (onUncheckable === "abort") { const why = "Agentic Finance Guard: " + reason + ". To let such payments go on, set onUncheckable: \"warn\"."; log({ ...base, decision: "abort", unchecked: true, reason: why }); return { abort: true, reason: why }; }
+      log({ ...base, decision: "allow", unchecked: true, reason: "WARN " + reason }); return;
+    }
     let check;
-    try { check = await callTool("gate_check", { agent: opts.agent, payee: payTo, amount_usd: usd, ...(opts.policy ? { policy: opts.policy } : { policy_name: opts.policy_name || "log-only" }), ...(opts.client_ref ? { client_ref: opts.client_ref } : {}) }, { url: opts.url, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs, key: opts.key || null }); }
+    try { check = await callTool("gate_check", { agent: opts.agent, payee: payTo, amount_usd: usd, ...(opts.policy ? { policy: opts.policy } : { policy_name: opts.policy_name || "log-only" }), ...(opts.client_ref ? { client_ref: opts.client_ref } : {}) }, { url: opts.url, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs, key: opts.key || null }); if (!DECISIONS.includes(check?.decision)) throw new Error("the answer carries no decision"); }   /* 0.4.0: a missing decision was read as allow */
     catch (e) {
       if (limitReached(e)) {
         const t = now(), k = allowedAt.get(payTo); unchecked = unchecked.filter((u) => u.t > t - 3600e3); const sum = unchecked.reduce((m, u) => m + u.usd, 0) + usd;
@@ -187,7 +193,7 @@ export function makeGateHook(opts = {}) {
       log({ ...base, decision: "allow", reason: onUnavailable === "warn" ? `WARN ${reason}` : reason });
       return;
     }
-    const decision = check.decision || "allow";
+    const decision = check.decision;
     const pending = check.context?.pending ?? null;
     const facts = { kind: check.facts?.kind ?? null, paid_by_registered_agents: check.facts?.pop ?? null, frozen: !!check.facts?.frozen, v2: check.score_v2 ? { level: check.score_v2.level, reasons: check.score_v2.reasons } : null, as_of: check.as_of || null, decision_id: check.decision_id || null };
     const pinned = pinOf(check);

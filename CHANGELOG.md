@@ -1,5 +1,15 @@
 # Changelog
 
+## Package 0.4.0 — 24 December 2026
+
+What was not checked is no longer treated as checked.
+
+- **A payment the hooks cannot check stops.** The Gate and the payee check read USD stablecoins on Base. Until now `makeGateHook` and `makePayeeHook` let a payment in another token or on another network go on, with a line in the log. Now it stops, with the network and the token in the reason. If your agent pays on other networks on purpose, set `onUncheckable: "warn"`: the earlier behaviour, and the log says `WARN not checked`.
+- **An answer without a decision is no answer.** `makeGateHook` read a missing decision as `allow`. Now an answer that carries none of `block`, `warn`, `log` or `allow` follows `onUnavailable`, like an outage.
+- On the server since 24 December 2026: a check that names another chain or token, an amount of zero or an empty policy is refused with 400 and the reason; when no policy is named, the answer says that `log-only` refuses nothing.
+
+This is 0.4.0 and not 0.3.17, so a range such as `^0.3.16` does not pick it up by itself.
+
 ## Package 0.3.16 — 23 December 2026
 
 - **Your own limit.** `makeGateHook({ key })` sends your key for the Gate: its own number of checks a minute and a month, instead of 30 a minute for one internet address. Keep the key where the model you guard cannot read it.

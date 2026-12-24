@@ -38,7 +38,7 @@
      log            a function that receives one object per payment: what was asked, what was found, what was decided.
      api, fetchImpl another origin and another fetch (tests).
 
-   What it checks: Base only (eip155:8453); a payment on another network goes on with the reason "not checked".
+   What it checks: Base only (eip155:8453); a payment on another network stops, or goes on with onUncheckable: "warn" (0.4.0).
    What it cannot see: a copy nobody has seen planted and whose account holds no known code; who holds an address.
    A finding is a measurement about an address, never a statement about its owner, and "not planted" is not a statement
    that the address is safe. The address asked is public chain data; nothing else about the payment is sent.
@@ -129,6 +129,7 @@ export function makePayeeHook(opts = {}) {
   const onUnavailable = opts.onUnavailable || "warn";
   if (!["warn", "abort", "allow"].includes(onUnavailable)) throw new Error("onUnavailable must be warn, abort or allow");
   if (opts.knownPayees != null && (!Array.isArray(opts.knownPayees) || opts.knownPayees.some((a) => !ADDR.test(lower(a))))) throw new Error("knownPayees must be a list of 0x addresses");
+  const onUncheckable = opts.onUncheckable || "abort"; if (!["abort", "warn"].includes(onUncheckable)) throw new Error("onUncheckable must be abort or warn");   /* 0.4.0 */
   const onHold = opts.onHold || "abort", ownerHosts = new Set((opts.ownerHosts || []).map((h) => String(h).toLowerCase()));
   if (!["abort", "warn"].includes(onHold)) throw new Error("onHold must be abort or warn");
   if (opts.origin != null && (typeof opts.origin.check !== "function" || typeof opts.origin.asked !== "function")) throw new Error("origin must be made with makeOrigin (origin.mjs)");
@@ -146,7 +147,11 @@ export function makePayeeHook(opts = {}) {
     }
     const r = await checkPayee({ payTo: req.payTo, network: req.network, resource, knownPayees: [...seen], site: opts.site !== false, homeFirst: abortOn.includes("lookalike"), api: opts.api, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs });
     if (r.findings.includes("not_an_address")) { log({ ...base, decision: "abort", findings: r.findings, reason: reasonOf(r, "not_an_address") }); return { abort: true, reason: reasonOf(r, "not_an_address") }; }
-    if (!r.checked) { log({ ...base, decision: "allow", findings: [], reason: "another network than Base: not checked" }); return; }
+    if (!r.checked) {
+      const reason = "not checked: this check reads Base, and this payment is on " + (req.network || "an unnamed network");
+      if (onUncheckable === "abort") { const why = "Agentic Finance Guard: " + reason + ". To let such payments go on, set onUncheckable: \"warn\"."; log({ ...base, decision: "abort", findings: [], unchecked: true, reason: why }); return { abort: true, reason: why }; }
+      log({ ...base, decision: "allow", findings: [], unchecked: true, reason: "WARN " + reason }); return;
+    }
     const hit = r.findings.find((f) => abortOn.includes(f));
     if (hit) { const reason = reasonOf(r, hit); log({ ...base, decision: "abort", findings: r.findings, planted: r.planted, lookalike_of: r.lookalike_of, site: r.site, unavailable: r.unavailable, reason }); return { abort: true, reason }; }
     /* the planted answer is the one this hook exists for: without it the operator's choice decides */
