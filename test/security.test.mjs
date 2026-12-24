@@ -140,13 +140,22 @@ test("when AFG is unreachable: warn allows and logs (default), abort fails close
   assert.equal(await makeGateHook({ agent: "1", url: dead, timeoutMs: 500, onUnavailable: "allow" })(req()), undefined);
 });
 
-test("an unknown scheme aborts; a non-address payTo aborts; an unpriced asset is allowed and logged as not checked", async () => {
+test("an unknown scheme aborts; a non-address payTo aborts; a token without a price stops", async () => {
   const log = [];
   const hook = makeGateHook({ agent: "1", url: "http://127.0.0.1:9/mcp", timeoutMs: 300, log: (x) => log.push(x) });
   assert.equal((await hook(req({ scheme: "permit2-pull" }))).abort, true);
   assert.equal((await hook(req({ payTo: "not-an-address" }))).abort, true);
-  assert.equal(await hook(req({ asset: "0x4200000000000000000000000000000000000006" })), undefined);
-  assert.match(log[2].reason, /not checked/);
+  const weth = await hook(req({ asset: "0x4200000000000000000000000000000000000006" })); assert.equal(weth.abort, true); assert.match(weth.reason, /not checked/); assert.equal(log[2].unchecked, true);
+});
+test("a payment on another network stops, and goes on with a warning only when the owner says so (0.4.0)", async () => {
+  const log = [], other = req({ network: "eip155:137", asset: "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359" }), opts = { agent: "1", url: "http://127.0.0.1:9/mcp", timeoutMs: 300, log: (x) => log.push(x) };
+  const r = await makeGateHook(opts)(other); assert.equal(r.abort, true); assert.match(r.reason, /eip155:137/); assert.match(r.reason, /onUncheckable/);
+  assert.equal(await makeGateHook({ ...opts, onUncheckable: "warn" })(other), undefined); assert.match(log[1].reason, /^WARN not checked/); assert.throws(() => makeGateHook({ ...opts, onUncheckable: "allow" }), /onUncheckable/);
+});
+test("an answer without a decision, or with an unknown one, is no answer (0.4.0)", async () => {
+  for (const answer of [{}, { decision: "" }, { decision: "allowed" }, { reasons: [] }]) { const s = await stub(answer); try {
+    const stop = await makeGateHook({ agent: "1", url: s.url, onUnavailable: "abort" })(req()); assert.equal(stop.abort, true, JSON.stringify(answer)); assert.match(stop.reason, /no decision/);
+    const log = []; assert.equal(await makeGateHook({ agent: "1", url: s.url, log: (x) => log.push(x) })(req()), undefined); assert.match(log[0].reason, /^WARN/); } finally { s.close(); } }
 });
 
 test("a tool error from the server is an unavailable answer, not a decision", async () => {

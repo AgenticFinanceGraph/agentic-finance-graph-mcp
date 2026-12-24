@@ -135,7 +135,7 @@ It answers three questions and aborts on the first two:
 2. **One free call** to [`/api/planted`](https://agenticfinancegraph.com/api/planted): was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run ([`payee.facts.v5`](https://agenticfinancegraph.com/def/payee.facts.v5))?
 3. **One free call when the page is known** ([`seller.host.v1`](https://agenticfinancegraph.com/def/seller.host.v1)): does the public directory of x402 services list this site with other pay-to addresses, or this address for another site? Reported in the log; it aborts only if you add `"site_other_addresses"` or `"other_site"` to `abortOn`.
 
-Only the address and the site's host leave the client; the amount, the asset and the path stay. When our service does not answer, the payment goes on and the log says `WARN` (`onUnavailable: "abort"` fails closed). Base only: a payment on another network goes on unchecked. A client that is not built on `@x402/core` calls `checkPayee({ payTo, network, resource })` and reads the same answer. "Not planted" is not a statement that an address is safe.
+Only the address and the site's host leave the client; the amount, the asset and the path stay. When our service does not answer, the payment goes on and the log says `WARN` (`onUnavailable: "abort"` fails closed). Base only: a payment on another network stops, because it cannot be checked; `onUncheckable: "warn"` lets it go on and says so in the log (0.4.0). A client that is not built on `@x402/core` calls `checkPayee({ payTo, network, resource })` and reads the same answer. "Not planted" is not a statement that an address is safe.
 
 For a registered agent the Gate hook below adds the agent's own history, a written policy and a signed receipt. The two can run together.
 
@@ -178,7 +178,7 @@ It is one check among several: it does not look at instructions that carry no pa
 
 A payment on which nothing fired answers `allow` with no reasons. A fact that had nothing to measure (a service paid by 50 or more registered agents, too few transfers in the window) is listed in the facts and becomes a reason only if your policy sets `refuse_conditions.no_reading`; `unavailable` means a read failed (since 13 Nov 2026).
 
-The hook prices USDC, USDT and DAI on Base; other assets and networks are allowed and logged as not checked. A payment the Gate blocks is a block in your client, never ours: AFG records the decision and moves nothing.
+The hook prices USDC, USDT and DAI on Base. A payment in another token or on another network cannot be checked, so it stops; `onUncheckable: "warn"` lets it go on and says so in the log (0.4.0; before, it went on). A payment the Gate blocks is a block in your client, never ours: AFG records the decision and moves nothing.
 
 `afg verify <agent-id>` trusts nothing it did not recompute: it fetches the signed head of the Merkle-sum log ([`sumlog.v1`](https://agenticfinancegraph.com/def/sumlog.v1)) and the agent's proof, rebuilds the leaf and the path to `head.agent_root`, checks that the summed amount equals the whole counted total, and verifies the Ed25519 signature on the head. One line per check; exit code 1 on any failure. Set `AFG_SUMLOG_PUBKEY` to the 32-byte hex key you were given out of band to stop trusting the key printed in the answer.
 
