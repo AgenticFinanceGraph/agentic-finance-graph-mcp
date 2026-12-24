@@ -156,6 +156,16 @@ export function abortReason(check, decision) {
   return `AFG gate_check: ${decision} (${(check.reasons || []).join(", ") || "no reason"}; policy ${check.policy?.name}${pinNote}; ${tail})`;
 }
 
+/* the rules' names in words, for the sentence a person reads; the exact reasons stay in alert.reasons */
+const WORDS = {
+  poisoning_lookalike: "the address looks like one this agent paid before, and is another one", planted_lookalike: "the address is on the list of planted copies", planted_code: "the address runs the code of planted copies",
+  payee_not_allowed: "the address is not on the owner's list", amount_above_max: "the amount is above the limit for one payment", amount_below_min: "the amount is below the smallest one allowed", budget_exceeded: "the limit for the period would be passed",
+  new_payee_above_max: "too much for a first payment to a new address", new_payee_window_above_max: "too much for a new address in its first days", new_payee_step_up: "a much larger payment than before to a new address", new_payees_per_day_exceeded: "too many new addresses in one day",
+  recurrence_exceeded: "too many payments in the period", same_payment: "the same payment many times in an hour", fresh_destination_size: "a first payment to this address, larger than this agent's earlier ones", relay_shape: "the address passes on what it receives",
+  swap_unfreezable: "the address swaps what it receives into a token nobody can freeze", sweeper_7702: "the address hands its money on by a known program", frozen: "the address is frozen by the issuer of the money", pay_on_proof_claim: "the address pays out to whoever brings a proof",
+  unavailable: "one fact could not be read", fakes_unread: "we could not look for planted copies", v2_notable: "unusual for this agent", v2_major: "very unusual for this agent", spend_permission: "somebody else may take money from the address"
+};
+export function plainReason(r) { const p = String(r).split(":"); if (p.length > 1 && DECISIONS.includes(p[0])) p.shift(); return Object.hasOwn(WORDS, p[0]) ? WORDS[p[0]] : p[0].replace(/_/g, " "); }
 const ALERT_AGAIN_MS = 3600e3, shortAddr = (a) => (/^0x[0-9a-f]{40}$/.test(a) ? a.slice(0, 6) + "\u2026" + a.slice(-4) : a || "an address that could not be read");
 /** Turns the log's objects into alerts for a person. Never throws, never waits. */
 export function makeAlerter(onAlert, { now = () => Date.now(), agent } = {}) {
@@ -163,10 +173,10 @@ export function makeAlerter(onAlert, { now = () => Date.now(), agent } = {}) {
   return (d) => {
     const stopped = d.decision === "abort", kind = stopped ? "stopped" : d.gate === "warn" ? "warned" : /^WARN /.test(d.reason || "") ? "not_checked" : null; if (!kind) return;
     const reasons = Array.isArray(d.pin_reasons) && d.decided_by === "pin" ? d.pin_reasons : d.reasons || [], t = now();
-    const key = [kind, d.payTo, ...(reasons.length ? reasons.map((r) => String(r).split(":")[0]).sort() : [stopped && !d.gate ? "unchecked" : ""])].join("|"), had = seen.get(key);
+    const key = [kind, d.payTo, ...(reasons.length ? [...new Set(reasons.map(plainReason))].sort() : [stopped && !d.gate ? "unchecked" : ""])].join("|"), had = seen.get(key);
     if (had && t - had.t < ALERT_AGAIN_MS) { had.n++; return; }
     seen.delete(key); seen.set(key, { t, n: 0 }); if (seen.size > 1000) seen.delete(seen.keys().next().value);
-    const id = (d.facts && d.facts.decision_id) || null, sum = d.usd == null ? "a sum that could not be read" : "$" + String(Number(Number(d.usd).toFixed(6))), why = reasons.join(", ") || String(d.reason || "no reason given").replace(/^WARN /, "");
+    const id = (d.facts && d.facts.decision_id) || null, sum = d.usd == null ? "a sum that could not be read" : "$" + String(Number(Number(d.usd).toFixed(6))), why = [...new Set(reasons.map(plainReason))].join("; ") || String(d.reason || "no reason given").replace(/^WARN /, "");
     const text = "Agent " + agent + (stopped ? ": the payment of " + sum + " to " + shortAddr(d.payTo) + " was stopped: " : " goes on to pay " + sum + " to " + shortAddr(d.payTo) + (kind === "warned" ? ", with a warning: " : ", without a check: ")) + why + "." + (id ? " See https://agenticfinanceguard.com/proof?id=" + id : "");
     const a = { kind, text, went_on: !stopped, agent, payTo: d.payTo, usd: d.usd ?? null, reasons, decision_id: id, proof: id ? "https://agenticfinanceguard.com/proof?id=" + id : null, good_until: (d.facts && d.facts.good_until) || null, same_in_last_hour: had ? had.n : 0, at: d.at };
     try { const r = onAlert(a); if (r && typeof r.then === "function") r.then(null, () => {}); } catch { /* an alert that fails changes nothing about the payment */ }
