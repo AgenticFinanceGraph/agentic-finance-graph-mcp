@@ -194,6 +194,18 @@ The hook prices USDC, USDT and DAI on Base. A payment in another token or on ano
 
 Or install it once: `npm install -g agentic-finance-graph`, then run `afg state`.
 
+## Do you sell over x402? Test your own shop (0.5.0)
+
+```
+npx agentic-finance-graph shop-test https://shop.example/api/thing
+```
+
+The command asks your route for its terms, then pays wrongly about 17 times and shows which payments your shop accepts: one unit less than the price, somebody else's address, an expired signature, another token or network, the buyer's own lower price in the terms, a wallet without money, the same payment twice. A [study of 300 x402 projects](https://arxiv.org/abs/2612.36511) confirmed 77 new mistakes; in 43% of them the goods leave before the money is there.
+
+No money can move. Each payment is signed with a key made up for this run, for an address that holds nothing. A shop on your own computer or local network is tried at once. For any other shop the command first gives you one line to put at `/.well-known/x402-shop-test.txt`, so it cannot be pointed at a stranger. It ends with exit code 1 when something was accepted, so it can stand in a build.
+
+If your shop gives every payment the same answer as a request without one, the command says that the run proves nothing. What a refusal means: nothing was handed over. It does not say which of your checks refused; your shop's own words stand beside each line. For POST routes: `--method POST --body '{"a":1}'`.
+
 ## Agent Books: a statement of one agent's money that anyone can check (since 13 Nov 2026)
 
 `agent_books` (MCP) and `GET /api/books?agent=<id>&period=<YYYY-MM | to-date>` return what one registration paid and received on Base in a closed month or to date: counted payments, what left its control, what was left out and why, counted receipts, detections logged, transfers of the registration. The statement is signed with Ed25519, its hash is a leaf of the signed statement log, and a daily Base transaction commits to that log. Definition: [`agent.books.v1`](https://agenticfinancegraph.com/def/agent.books.v1). It is a record of observed facts: not an audit, not an opinion, nothing about who owns the agent, about tax or about safety.
