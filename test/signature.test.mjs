@@ -1,0 +1,22 @@
+/* the signature reader as a command, and the hook's word about a signature that stays good for days */
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
+import { readSignature, run } from "../bin/signature.mjs"; import { makeGateHook } from "../bin/x402-gate-hook.mjs"; import { run as shop } from "../bin/shop-test.mjs";
+const AFG = fileURLToPath(new URL("../bin/afg.mjs", import.meta.url)), F = "0x857b06519e91e3a54538791bdbb0e22373e36b66", T = "0x209693bc6afc0c5328ba36faf03c514ef312287c", USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", now = Math.floor(Date.now() / 1000);
+const pay = (s) => Buffer.from(JSON.stringify({ x402Version: 2, accepted: { scheme: "exact", network: "eip155:8453", amount: "10000", asset: USDC, payTo: T }, payload: { signature: "0x" + "11".repeat(65), authorization: { from: F, to: T, value: "10000", validAfter: "0", validBefore: String(now + s), nonce: "0x" + "f3".repeat(32) } } })).toString("base64");
+test("the command reads a file and the standard input; 0 for an ordinary one, 1 for one to look at, 2 for what it cannot read", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "afgsig-")), f = path.join(d, "p"); fs.writeFileSync(f, pay(60)); const cmd = (a, input) => spawnSync(process.execPath, [AFG, "signature", ...a], { input, encoding: "utf8" });
+  const a = cmd([f]); assert.equal(a.status, 0, a.stderr); assert.match(a.stdout, /^Anybody who holds it, until/); assert.ok(!a.stdout.includes("1111111111")); const b = cmd(["-"], pay(7 * 86400)); assert.equal(b.status, 1); assert.match(b.stdout, /LOOK\s+It is good for 7 days/); assert.equal(cmd(["-"], "hello").status, 2); assert.equal(cmd([path.join(d, "none")]).status, 2);
+  fs.unlinkSync(f); fs.rmdirSync(d);
+});
+test("a signature written into the command line is not read, and not repeated", async () => { const out = []; assert.equal(await run([pay(60)], (x) => out.push(x)), 2); assert.match(out[0], /Give a file/); assert.ok(!out[0].includes("eyJ")); });
+const gate = (decision = "allow") => async () => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "{}" }], structuredContent: { decision, reasons: [], decision_id: "gd_" + "1".repeat(24) } } }), { status: 200, headers: { "content-type": "application/json" } });
+const req = (s) => ({ selectedRequirements: { scheme: "exact", network: "eip155:8453", asset: USDC, amount: "10000", payTo: T, maxTimeoutSeconds: s } });
+test("the hook: silent at an hour, one alert above it, and the payment goes on", async () => {
+  const bells = [], log = [], h = makeGateHook({ agent: "7", policy_name: "strict", fetchImpl: gate(), onAlert: (a) => bells.push(a), log: (d) => log.push(d) }); assert.equal(await h(req(3600)), undefined); assert.equal(await h(req(undefined)), undefined); assert.equal(bells.length, 0);
+  assert.equal(await h(req(604800)), undefined); assert.equal(bells.length, 1); assert.equal(bells[0].kind, "long_signature"); assert.equal(bells[0].went_on, true); assert.match(bells[0].text, /goes on to pay \$0\.01 to 0x2096…287c, and signs for a long time: this shop asks for a signature that stays good for 7 days/); assert.equal(log.at(-1).gate, "allow"); assert.equal(log.at(-1).valid_seconds, 604800);
+  await h(req(604800)); assert.equal(bells.length, 1);
+});
+test("on request it stops, before the Gate is asked", async () => { let asked = 0; const bells = [], h = makeGateHook({ agent: "7", policy_name: "strict", onLongSignature: "abort", maxValidSeconds: 600, fetchImpl: (...a) => { asked++; return gate()(...a); }, onAlert: (a) => bells.push(a) }), r = await h(req(601)); assert.equal(r.abort, true); assert.match(r.reason, /stays good for 10 minutes/); assert.equal(asked, 0); assert.equal(bells[0].kind, "stopped"); assert.equal(await h(req(600)), undefined); });
+test("a wrong setting is refused at the start", () => { for (const o of [{ maxValidSeconds: 0 }, { maxValidSeconds: "3600" }, { maxValidSeconds: NaN }, { onLongSignature: "stop" }]) assert.throws(() => makeGateHook({ agent: "7", ...o })); });
+test("shop-test --help is help and no complaint", async () => { const out = []; assert.equal(await shop(["--help"], (x) => out.push(x)), 0); assert.match(out.join("\n"), /^shop-test </); });
+test("the reader is the one of the page", () => assert.equal(readSignature(pay(60)).kind, "anyone"));
