@@ -225,11 +225,11 @@ npx agentic-finance-graph offer https://shop.example/api/thing
 
 One ordinary request, the same as any buyer sends, and nothing is signed. It lists the ways to pay and says what stands out:
 
-- **It loses money:** test money is taken for the same page, the price is zero, or the payment goes to an address nobody holds a key for.
-- **It stops buyers:** a price that is not a whole number of units, a misspelt network, a wrong address or name for USDC, a signature that ends within seconds.
-- **Good to know before you sign:** a signed payment stays good for days, or the offer is made out for another site.
+- **It can lose money:** test money is taken beside real money, or the payment goes to an address nobody holds a key for.
+- **It can stop buyers:** a price that is not a whole number of units, a misspelt network, a wrong address or name for USDC, a signature that ends within seconds.
+- **Good to know before you sign:** a signed payment stays good for days, the offer is made out for another site, the capital letters of an address do not fit its checksum.
 
-On 25 December 2026 we read the offers of 2,066 shops: 21 also took test money, 3 asked zero, 2 were paid at an address nobody holds. Payments through Circle's Gateway are known: their signatures stay good for seven days because Circle takes nothing shorter. In code: `offerNotes` from `agentic-finance-graph/bin/offer.mjs`.
+On 25 December 2026 we read the offers of 2,057 shops: 23 had something in them that can lose money (21 of them also took test money), 13 something that can keep honest buyers out. Payments through Circle's Gateway are known: their signatures stay good for seven days because Circle takes nothing shorter. In code: `offerNotes` from `agentic-finance-graph/bin/offer.mjs`.
 
 ## Do you sell over x402? Test your own shop (0.5.0, wider in 0.5.2)
 

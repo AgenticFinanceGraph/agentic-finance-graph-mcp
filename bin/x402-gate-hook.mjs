@@ -60,6 +60,7 @@
    ledger hours after its block. A check that was allowed and then not paid counts against your own limits for those 12
    hours. Each decision object passed to log carries pending: what the Gate counted (decisions, usd), or
    { counted: false } when no client_ref was sent. */
+import { isGateway, GATEWAY_LONG_S } from "./signature.mjs";
 
 /* A Builder Code for a client that uses this hook (optional; since 0.3.11).
    The x402 `builder-code` extension lets a client name the services it depends on as service codes ("s") in the payment
@@ -207,7 +208,9 @@ export function makeGateHook(opts = {}) {
   if (typeof uncheckedUsd !== "number" || !(uncheckedUsd >= 0)) throw new Error("uncheckedUsd must be a number of US dollars, 0 or more");
   const allowedAt = new Map(); let unchecked = [];   /* what the Gate allowed lately, and what went on without an answer */
   const minUsd = opts.minUsd ?? 0;
-  /* 0.5.1: how long a signature may stay good. Whoever holds it can send it until then. On 24 December 2026 none of 221 shops asked for more than an hour. */
+  /* 0.5.1: how long a signature may stay good. Whoever holds it can send it until then. On 24 December 2026 none of 221 shops asked for more than an hour.
+     0.5.2: a payment through Circle's Gateway is good for seven days, because Circle takes nothing shorter and only the Gateway can use it. It is no reason for
+     a warning; with a limit of your own (maxValidSeconds) it counts like any other. */
   const maxValidSeconds = opts.maxValidSeconds ?? 3600, onLongSignature = opts.onLongSignature || "warn";
   if (typeof maxValidSeconds !== "number" || !(maxValidSeconds > 0)) throw new Error("maxValidSeconds must be a number of seconds above 0");
   if (!["warn", "abort"].includes(onLongSignature)) throw new Error("onLongSignature must be warn or abort");
@@ -225,7 +228,7 @@ export function makeGateHook(opts = {}) {
     const usd = usdOf(req.asset, signed, req.network);
     base.signed_amount = signed; base.usd = usd;
     const good = Number(req.maxTimeoutSeconds); if (good > 0) base.valid_seconds = good;
-    if (good > maxValidSeconds) {
+    if (good > (opts.maxValidSeconds === undefined && isGateway(req.extra) ? GATEWAY_LONG_S : maxValidSeconds)) {
       const what = "this shop asks for a signature that stays good for " + span(good) + ", and until then whoever holds it can send it";
       if (onLongSignature === "abort") { const reason = "Agentic Finance Guard: " + what; log({ ...base, decision: "abort", long_signature: true, reason }); return { abort: true, reason }; }
       log({ ...base, decision: "allow", long_signature: true, reason: "WARN " + what });
