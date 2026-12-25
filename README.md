@@ -280,14 +280,14 @@ A wallet MCP server is a command your client starts. Put the guard in front of t
 }
 ```
 
-The guard starts the wallet server and passes every message through, in both directions, unchanged. One kind of message is read first: a `tools/call` whose tool name has a word that moves value (`send`, `transfer`, `pay`, `swap`, `approve`, `sign`, `order`, `rpc` and the like). Every address in its arguments is checked before the wallet sees the call:
+The guard starts the wallet server and passes every message through, in both directions, unchanged. One kind of message is read first: a `tools/call` whose tool name has a word that moves value (`send`, `transfer`, `pay`, `payment`, `payout`, `swap`, `approve`, `sign`, `order`, `rpc` and the like). A name that asks (`get_payment_history`, `payout_status`) is a question and goes through. Every address in its arguments is checked before the wallet sees the call:
 
 1. at home, with no call to anybody: is it a look-alike of an address this session already used, or of one on your own list (the first 3 and the last 4 hex characters are equal and the address is a different one)?
 2. one free call to `/api/planted`, no key: was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run?
 
 If either says yes, the call is not passed on. The client gets an ordinary tool result marked `isError`, with the reason in words, so the model reads why. Nothing is signed.
 
-It finds addresses given as values, inside CAIP-10 names (`eip155:8453:0x…`), inside ERC-20 calldata (`transfer`, `transferFrom`, `approve`, `transferWithAuthorization`), inside typed data handed over as JSON text, and inside a raw signed transaction.
+It finds addresses given as values, inside CAIP-10 names (`eip155:8453:0x…`), inside ERC-20 calldata (`transfer`, `transferFrom`, `approve`, `transferWithAuthorization`), inside typed data handed over as JSON text, inside an x402 bill as JSON or base64 (every offer in it, not only the first), and inside a raw signed transaction.
 
 | Option (before the `--`) | What it does |
 |---|---|
@@ -295,10 +295,34 @@ It finds addresses given as values, inside CAIP-10 names (`eip155:8453:0x…`), 
 | `--allow 0x…` | An address the guard never refuses: your decision, after comparing all 40 characters. |
 | `--dry` | Refuses nothing; writes what it would have refused to stderr and to the log. A good first week. |
 | `--on-unavailable warn\|abort\|allow` | When our service does not answer: pass the call on and say so (default), refuse it, or pass it on silently. |
+| `--remember <path>` | A file with one address a line. Every address that was let through is added, so a look-alike of an address you paid last week is refused, too. |
+| `--once` | Check one command and start it, instead of standing in front of a server (below). |
 | `--tools <regex>`, `--all` | Read other tool names, or every tool call. |
 | `--log <path>` | One JSON line per call that was read. |
 
 What it cannot see: a payee the wallet server chooses by itself and that is not in the call's arguments (an x402 payment whose address comes from the seller's answer: use the [payee hook](#payee-hook-for-x402-clients-no-account-no-configuration) in the client for that); a name the wallet resolves itself (ENS, Basenames); a payment inside calldata of a kind it does not decode; a copy that nobody has seen planted and whose account holds no known code. The list is read on Base; an address on it is refused whatever chain the call names. A finding is a measurement about an address, never a statement about who holds it, and a call that passes is not a statement that the address is safe. Only addresses leave your machine.
+
+### A wallet you start from the command line (0.5.3)
+
+Some wallets are a command: `your-wallet pay --to 0x… --amount 1`. Put the same guard in front of that one command:
+
+```
+npx -y agentic-finance-graph guard --once --remember paid.txt -- your-wallet pay --to 0x… --amount 1
+```
+
+It reads the words of the command and the files it names (`@bill.json`, `bill.json`), checks every address in them, and then starts the command with exactly the same words. If an address is a known fake or a look-alike, the command is not started: the reason is on stderr and the exit code is 2. Otherwise you get the wallet's own output and exit code. What the guard cannot see (a command that reads its payment from the input, a file it cannot open) is said, and with `--on-unavailable abort` it stops the command.
+
+Give your agent a small script that holds this line, so that it calls the script and not the wallet. In code: `decideCommand` and `runOnce` from `agentic-finance-graph/bin/guard.mjs`.
+
+**With a FluxA wallet.** [FluxA](https://fluxapay.xyz) is a USDC wallet for agents on Base. You sign a budget, and the agent pays from it with the command `fluxa-wallet`. The budget says how much. The guard looks at who gets it:
+
+```
+npx -y agentic-finance-graph guard --once --remember paid.txt -- fluxa-wallet x402 --mandate <id> --payload '<the 402 answer>'
+npx -y agentic-finance-graph guard --once --remember paid.txt -- fluxa-wallet payout --to 0x… --amount 2000 --id <id>
+npx -y agentic-finance-graph guard -- npx -y @fluxa-pay/fluxa-wallet-mcp
+```
+
+The third line stands in front of its MCP server. Tried on 25 December 2026 with a real account: two payments went through ($0.01 and $0.002), and payments to a known fake were stopped four times out of four, as an x402 payment and as a payout, on the command line and through the MCP server. FluxA is not involved in this package.
 
 ## A policy file for agent wallets (Open Wallet Standard)
 
