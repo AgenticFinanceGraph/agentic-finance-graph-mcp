@@ -43,7 +43,7 @@ import { runCli as booksVerify } from "./booksverify.mjs";
 
 const URL_ = process.env.AFG_MCP_URL || "https://agenticfinancegraph.com/mcp";
 const API_ = process.env.AFG_API_URL || URL_.replace(/\/mcp\/?$/, "");
-const VERSION = "0.5.1";
+const VERSION = "0.5.2";
 
 async function post(msg) {
   const r = await fetch(URL_, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "afg-cli/" + VERSION }, body: JSON.stringify(msg), signal: AbortSignal.timeout(30000) });
@@ -133,7 +133,7 @@ async function bridge() {
 }
 
 const [cmd, a1, a2, a3] = process.argv.slice(2);
-const HELP = "afg " + VERSION + " — Agentic Finance Graph from the command line\n\n  afg state | find <q> | agent <id> | ranked [n] [level] | detections [agent] [n]\n  afg def <id> | history <metric> [range] | since <metric> [window] | payers [address]\n  afg statement <id> | verify <id> | chaincheck <id> | logwatch [state-file] | quote <kind> <id> [payto]\n  afg booksverify <agent> [period] | editioncheck <YYYY-MM>\n  afg planted <0xaddress> [...] | lookalike <payee> <0xknown,...>\n    (is this address a planted look-alike copy: for any wallet, free; the second needs no call at all)\n  afg pattern <id> | facts <payee> [agent] [usd] | gate <agent> <payee> <usd> [policy] | pass <id> | blast <id|0xwallet>\n    (the security layer, advisory: measurements, never verdicts; nothing is blocked by us)\n  afg shop-test <address of a paid route of YOUR x402 shop>   about 17 wrong payments: which ones does it accept? No money moves\n  afg signature <file, or ->   who can use this signed payment, for how much, until when? Read on this computer\n  afg guard [options] -- <command that starts a wallet MCP server>\n    (a check in front of any wallet that speaks MCP: a planted or look-alike payee is refused before the wallet sees the call)\n  afg tools | mcp | --version\n\nData: " + URL_;
+const HELP = "afg " + VERSION + " — Agentic Finance Graph from the command line\n\n  afg state | find <q> | agent <id> | ranked [n] [level] | detections [agent] [n]\n  afg def <id> | history <metric> [range] | since <metric> [window] | payers [address]\n  afg statement <id> | verify <id> | chaincheck <id> | logwatch [state-file] | quote <kind> <id> [payto]\n  afg booksverify <agent> [period] | editioncheck <YYYY-MM>\n  afg planted <0xaddress> [...] | lookalike <payee> <0xknown,...>\n    (is this address a planted look-alike copy: for any wallet, free; the second needs no call at all)\n  afg pattern <id> | facts <payee> [agent] [usd] | gate <agent> <payee> <usd> [policy] | pass <id> | blast <id|0xwallet>\n    (the security layer, advisory: measurements, never verdicts; nothing is blocked by us)\n  afg offer <address of a paid route of any x402 shop>   what it asks for, and what stands out before you sign. One ordinary request\n  afg shop-test <address of a paid route of YOUR x402 shop>   wrong payments and ways around the door: what gets through? No money moves\n  afg signature <file, or ->   who can use this signed payment, for how much, until when? Read on this computer\n  afg guard [options] -- <command that starts a wallet MCP server>\n    (a check in front of any wallet that speaks MCP: a planted or look-alike payee is refused before the wallet sees the call)\n  afg tools | mcp | --version\n\nData: " + URL_;
 try {
   switch (cmd) {
     case "state": { const s = await tool("market_state", {}); const rows = Object.entries(s.figures).map(([k, v]) => k.padEnd(36) + String(v.value).padStart(16) + "  " + (v.unit || "") + "  " + (v.as_of || "")); print("as of " + s.as_of + "\n" + rows.join("\n")); break; }
@@ -209,6 +209,8 @@ try {
     /* 0.3.13: a check in front of any wallet MCP server (bin/guard.mjs). Everything after -- is the wallet's own command. */
     case "guard": { const { runGuard } = await import("./guard.mjs"); process.exitCode = await runGuard(process.argv.slice(3)); break; }
     /* 0.5.0: wrong x402 payments against your own shop (bin/shop-test.mjs) */
+    /* 0.5.2: what an x402 shop asks for, read with one ordinary request (bin/offer.mjs) */
+    case "offer": { const { runOffer } = await import("./offer.mjs"); process.exitCode = await runOffer(process.argv.slice(3), (x) => print(forTerminal(x))); break; }
     case "shop-test": { const { run } = await import("./shop-test.mjs"); process.exitCode = await run(process.argv.slice(3), (x) => print(forTerminal(x))); break; }
     /* 0.5.1: who can use this signed payment, and until when (bin/signature.mjs); read here, sent nowhere */
     case "signature": { const { run } = await import("./signature.mjs"); process.exitCode = await run(process.argv.slice(3), (x) => print(forTerminal(x))); break; }

@@ -1,5 +1,14 @@
 # Changelog
 
+## Package 0.5.2 — 25 December 2026
+
+- **What does this shop ask for? `afg offer`.** One ordinary request to any x402 shop, nothing signed. It lists the ways to pay and names what can be seen without paying: test money taken beside real money, an address nobody holds a key for, a wrong address or name for USDC, a misspelt network, an address whose capital letters do not fit, a signature that stays good for days or ends within seconds. In code: `offerNotes` from `agentic-finance-graph/bin/offer.mjs`. The names of USDC on ten networks were read from the token contracts.
+- **The shop test looks at the door, too.** `shop-test` asks for your page without any payment in seven other ways (a slash at the end, two slashes, capital letters, a letter written as its code, one more parameter, another method, an empty payment) and shows which ones hand something over. A site that answers every address with the same page is not counted.
+- **Payments through Circle's Gateway are read as what they are.** Only the Gateway can use such a signature, it pays out of a balance the buyer keeps there, and it is good for seven days because Circle takes nothing shorter. `afg signature` says so, and `makeGateHook` no longer rings for those seven days. A limit you set yourself (`maxValidSeconds`) still counts.
+- **A limit stopped a payment you want.** When only limits stand against it, the reason of the abort, the log (`ask_the_owner`) and the alert (`approve`) carry a link where the owner of the agent can let that one payment through, once ([`gate.approval.v1`](https://agenticfinancegraph.com/def/gate.approval.v1)). It lifts limits, never what is known about an address: a planted copy gets no link.
+- **A known fake stops the payment, also when your own policy does not mention fakes.** A policy of your own that says nothing about planted copies gets a decision that does not name one. `makeGateHook` now reads the facts beside the decision and stops (`onKnownFake`, default `"abort"`; `"follow"` does what the policy says and nothing more). Our named policies refuse such addresses already.
+- **Two more wrong payments:** one payment sent five times at once, and a payment in the header of the other x402 version. It also says what stands out in your own offer.
+
 ## Package 0.5.1 — 24 December 2026
 
 - **Who can use this signature? `afg signature`.** Give it a file with a PAYMENT-SIGNATURE or X-PAYMENT header, or with the JSON a wallet shows before it signs, and it says who can use it, for how much and until when. It reads x402 payments (exact and upto) and the permits of EIP-2612 and Permit2, on your computer. In code: `readSignature` from `agentic-finance-graph/bin/signature.mjs`. The same reader stands on [Agentic Finance Guard](https://agenticfinanceguard.com/ai-agent-security#signature).

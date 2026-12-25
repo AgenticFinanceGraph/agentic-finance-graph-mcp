@@ -27,11 +27,20 @@
    onAlert (0.5.0): a function called only for what a person should see, so that a warning does not end in a log nobody
    reads: a payment that goes on with a warning ("warned"), one that was stopped ("stopped"), and one that went on
    without a check ("not_checked"). It gets { kind, text, went_on, agent, payTo, usd, reasons, decision_id, proof,
-   good_until, same_in_last_hour, at }; text is one plain sentence to send as it is. The same address with the same
+   approve, good_until, same_in_last_hour, at }; text is one plain sentence to send as it is. The same address with the same
    reasons rings once an hour; the log keeps every one. It is not waited for, and if it fails the payment is not
    affected.
 
      makeGateHook({ agent: "45978", policy_name: "recommended-v5", onAlert: (a) => sendToMyChat(a.text) })
+
+   A payment you want and a limit stopped (0.5.2, gate.approval.v1): when only limits stand against it, and nothing that is
+   known about the address, the reason of the abort, the log (ask_the_owner) and the alert (approve) carry a link. The
+   owner opens it, sees the receiver and the amount, and signs: that one payment passes, once. Your program then tries
+   the payment again. A planted copy never gets such a link.
+
+   onKnownFake (0.5.2; default "abort"): a policy of your own may say nothing about planted copies, and then the Gate's
+   decision does not name one. An address on our list of planted copies, or one that runs their code, stops the payment
+   all the same. "follow" does what the policy says and nothing more. Our named policies refuse such addresses anyway.
 
    maxValidSeconds (0.5.1; default 3600): how long a signature may stay good. Whoever holds a signed payment can send it to
    the chain until it ends. When a shop asks for longer, the log and onAlert say so ("long_signature"), and with
@@ -60,6 +69,7 @@
    ledger hours after its block. A check that was allowed and then not paid counts against your own limits for those 12
    hours. Each decision object passed to log carries pending: what the Gate counted (decisions, usd), or
    { counted: false } when no client_ref was sent. */
+import { isGateway, GATEWAY_LONG_S } from "./signature.mjs";
 
 /* A Builder Code for a client that uses this hook (optional; since 0.3.11).
    The x402 `builder-code` extension lets a client name the services it depends on as service codes ("s") in the payment
@@ -148,10 +158,14 @@ export function pinOf(check) {
   return { pin: { sha256: p.sha256 ?? null, policy_name: p.policy_name ?? null, since: p.since ?? null, set_by_earlier_owner: p.set_by_earlier_owner ?? null, pinned_by_paying_wallet: p.pinned_by_paying_wallet ?? null },
     decided_by: check.decided_by ?? null, decision_asked: check.decision_asked ?? null, decision_pinned: check.decision_pinned ?? null, pin_reasons: Array.isArray(check.pin_reasons) ? check.pin_reasons : null };
 }
+/** Where the owner can say yes to a payment that only limits stopped (gate.approval.v1), or null. Only an address of the form we know is passed on. */
+export const askLink = (check) => { const u = check && check.ask_the_owner && (typeof check.ask_the_owner === "string" ? check.ask_the_owner : check.ask_the_owner.url); return typeof u === "string" && /^https:\/\/agenticfinanceguard\.com\/desk\?approve=gd_[0-9a-f]{24}$/.test(u) ? u : null; };
+/** Is the address a known planted copy, whatever the decision says? Read from the facts of the answer, and from known_fake, where the server says it itself. */
+export const knownFake = (check) => { const f = (check && check.facts && check.facts.facts) || {}; return !!(check && check.known_fake) || (f.planted_lookalike && f.planted_lookalike.value === true) || (f.planted_code && f.planted_code.value === true) || false; };
 /** The reason an abort gives. When the pinned policy decided, it names the pin and gives the pin's reasons, so a block
     under an asked policy that never blocks (log-only) does not read "no reason". */
 export function abortReason(check, decision) {
-  const tail = `decision ${check.decision_id}; as of ${check.as_of}`;
+  const ask = askLink(check), tail = `decision ${check.decision_id}; as of ${check.as_of}` + (ask ? `; only a limit stopped it: its owner can let this one payment through at ${ask}` : "");
   if (check.pin && check.decided_by === "pin") {
     const sha = String(check.pin.sha256 || "").slice(0, 12);
     return `AFG gate_check: ${decision}, decided by the policy pinned to this agent (pin ${sha}…, since ${check.pin.since}; ${(check.pin_reasons || []).join(", ") || "no reason"}; asked under ${check.policy?.name}: ${check.decision_asked}; ${tail})`;
@@ -165,6 +179,7 @@ const WORDS = {
   poisoning_lookalike: "the address looks like one this agent paid before, and is another one", planted_lookalike: "the address is on the list of planted copies", planted_code: "the address runs the code of planted copies",
   payee_not_allowed: "the address is not on the owner's list", amount_above_max: "the amount is above the limit for one payment", amount_below_min: "the amount is below the smallest one allowed", budget_exceeded: "the limit for the period would be passed",
   new_payee_above_max: "too much for a first payment to a new address", new_payee_window_above_max: "too much for a new address in its first days", new_payee_step_up: "a much larger payment than before to a new address", new_payees_per_day_exceeded: "too many new addresses in one day",
+  new_payees_total_above_max: "too much to all new addresses together", new_payee_trial_above_max: "the address is still on trial, and this is too much for one day", new_payee_trial_failed: "too many payments to this address were reported as not delivered", dead_end: "nobody can spend from this address",
   outside_execution_date: "this day is not one the owner allowed", before_execution_window: "it is before the time the owner allowed", after_execution_window: "it is after the time the owner allowed", currency_mismatch: "the rule is written for another currency",
   recurrence_exceeded: "too many payments in the period", same_payment: "the same payment many times in an hour", fresh_destination_size: "a first payment to this address, larger than this agent's earlier ones", relay_shape: "the address passes on what it receives",
   swap_unfreezable: "the address swaps what it receives into a token nobody can freeze", sweeper_7702: "the address hands its money on by a known program", frozen: "the address is frozen by the issuer of the money", pay_on_proof_claim: "the address pays out to whoever brings a proof",
@@ -182,8 +197,8 @@ export function makeAlerter(onAlert, { now = () => Date.now(), agent } = {}) {
     if (had && t - had.t < ALERT_AGAIN_MS) { had.n++; return; }
     seen.delete(key); seen.set(key, { t, n: 0 }); if (seen.size > 1000) seen.delete(seen.keys().next().value);
     const id = (d.facts && d.facts.decision_id) || null, sum = d.usd == null ? "a sum that could not be read" : "$" + String(Number(Number(d.usd).toFixed(6))), why = [...new Set(reasons.map(plainReason))].join("; ") || String(d.reason || "no reason given").replace(/^WARN /, "");
-    const text = "Agent " + agent + (stopped ? ": the payment of " + sum + " to " + shortAddr(d.payTo) + " was stopped: " : " goes on to pay " + sum + " to " + shortAddr(d.payTo) + (kind === "warned" ? ", with a warning: " : kind === "long_signature" ? ", and signs for a long time: " : ", without a check: ")) + why + "." + (id ? " See https://agenticfinanceguard.com/proof?id=" + id : "");
-    const a = { kind, text, went_on: !stopped, agent, payTo: d.payTo, usd: d.usd ?? null, reasons, decision_id: id, proof: id ? "https://agenticfinanceguard.com/proof?id=" + id : null, good_until: (d.facts && d.facts.good_until) || null, same_in_last_hour: had ? had.n : 0, at: d.at };
+    const text = "Agent " + agent + (stopped ? ": the payment of " + sum + " to " + shortAddr(d.payTo) + " was stopped: " : " goes on to pay " + sum + " to " + shortAddr(d.payTo) + (kind === "warned" ? ", with a warning: " : kind === "long_signature" ? ", and signs for a long time: " : ", without a check: ")) + why + "." + (id ? " See https://agenticfinanceguard.com/proof?id=" + id : "") + (stopped && d.ask_the_owner ? " If you know the address and want this payment, let it through once: " + d.ask_the_owner : "");
+    const a = { kind, text, went_on: !stopped, agent, payTo: d.payTo, usd: d.usd ?? null, reasons, decision_id: id, proof: id ? "https://agenticfinanceguard.com/proof?id=" + id : null, approve: (stopped && d.ask_the_owner) || null, good_until: (d.facts && d.facts.good_until) || null, same_in_last_hour: had ? had.n : 0, at: d.at };
     try { const r = onAlert(a); if (r && typeof r.then === "function") r.then(null, () => {}); } catch { /* an alert that fails changes nothing about the payment */ }
   };
 }
@@ -207,10 +222,13 @@ export function makeGateHook(opts = {}) {
   if (typeof uncheckedUsd !== "number" || !(uncheckedUsd >= 0)) throw new Error("uncheckedUsd must be a number of US dollars, 0 or more");
   const allowedAt = new Map(); let unchecked = [];   /* what the Gate allowed lately, and what went on without an answer */
   const minUsd = opts.minUsd ?? 0;
-  /* 0.5.1: how long a signature may stay good. Whoever holds it can send it until then. On 24 December 2026 none of 221 shops asked for more than an hour. */
+  /* 0.5.1: how long a signature may stay good. Whoever holds it can send it until then. On 24 December 2026 none of 221 shops asked for more than an hour.
+     0.5.2: a payment through Circle's Gateway is good for seven days, because Circle takes nothing shorter and only the Gateway can use it. It is no reason for
+     a warning; with a limit of your own (maxValidSeconds) it counts like any other. */
   const maxValidSeconds = opts.maxValidSeconds ?? 3600, onLongSignature = opts.onLongSignature || "warn";
   if (typeof maxValidSeconds !== "number" || !(maxValidSeconds > 0)) throw new Error("maxValidSeconds must be a number of seconds above 0");
   if (!["warn", "abort"].includes(onLongSignature)) throw new Error("onLongSignature must be warn or abort");
+  const onKnownFake = opts.onKnownFake || "abort"; if (!["abort", "follow"].includes(onKnownFake)) throw new Error("onKnownFake must be abort or follow");
   if (opts.onAlert != null && typeof opts.onAlert !== "function") throw new Error("onAlert must be a function: it gets one object for each payment a person should see");
   const write = opts.log || (() => {}), alert = opts.onAlert ? makeAlerter(opts.onAlert, { now, agent: opts.agent }) : null;
   const log = (d) => { if (alert) alert(d); write(d); };
@@ -225,7 +243,7 @@ export function makeGateHook(opts = {}) {
     const usd = usdOf(req.asset, signed, req.network);
     base.signed_amount = signed; base.usd = usd;
     const good = Number(req.maxTimeoutSeconds); if (good > 0) base.valid_seconds = good;
-    if (good > maxValidSeconds) {
+    if (good > (opts.maxValidSeconds === undefined && isGateway(req.extra) ? GATEWAY_LONG_S : maxValidSeconds)) {
       const what = "this shop asks for a signature that stays good for " + span(good) + ", and until then whoever holds it can send it";
       if (onLongSignature === "abort") { const reason = "Agentic Finance Guard: " + what; log({ ...base, decision: "abort", long_signature: true, reason }); return { abort: true, reason }; }
       log({ ...base, decision: "allow", long_signature: true, reason: "WARN " + what });
@@ -254,7 +272,10 @@ export function makeGateHook(opts = {}) {
     const pending = check.context?.pending ?? null;
     const facts = { kind: check.facts?.kind ?? null, paid_by_registered_agents: check.facts?.pop ?? null, frozen: !!check.facts?.frozen, v2: check.score_v2 ? { level: check.score_v2.level, reasons: check.score_v2.reasons } : null, as_of: check.as_of || null, good_until: check.good_until || null, decision_id: check.decision_id || null };
     const pinned = pinOf(check);
-    if (abortOn.includes(decision)) { const reason = abortReason(check, decision); log({ ...base, decision: "abort", gate: decision, reasons: check.reasons, facts, pending, receipt: check.receipt || null, ...pinned }); return { abort: true, reason }; }
+    if (abortOn.includes(decision)) { const reason = abortReason(check, decision); log({ ...base, decision: "abort", gate: decision, reasons: check.reasons, facts, pending, receipt: check.receipt || null, ask_the_owner: askLink(check), ...pinned }); return { abort: true, reason }; }
+    /* 0.5.2: a policy that says nothing about planted copies does not make one a seller. log-only only writes down, also here, unless you asked for the stop */
+    if (knownFake(check) && onKnownFake === "abort" && ((opts.policy && !(check.reasons || []).some((r) => /planted_(lookalike|code)/.test(r))) || opts.onKnownFake === "abort")) {
+      const reason = "Agentic Finance Guard: the address is a known planted copy of another one, and your policy says nothing about such addresses (decision " + check.decision_id + "). To follow the policy alone, set onKnownFake: \"follow\"."; log({ ...base, decision: "abort", gate: decision, known_fake: true, reasons: ["planted_lookalike"], facts, pending, receipt: check.receipt || null, ask_the_owner: null, ...pinned }); return { abort: true, reason }; }
     if (decision === "allow") { allowedAt.delete(payTo); allowedAt.set(payTo, { t: now(), usd }); if (allowedAt.size > 1000) allowedAt.delete(allowedAt.keys().next().value); } else allowedAt.delete(payTo);
     log({ ...base, decision: "allow", gate: decision, reasons: check.reasons, facts, pending, receipt: check.receipt || null, ...pinned });
   };
