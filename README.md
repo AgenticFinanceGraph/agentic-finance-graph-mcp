@@ -167,7 +167,7 @@ client.onBeforePaymentCreation(makeGateHook({
 }));
 ```
 
-**A warning that reaches a person (package 0.5.0).** A log keeps everything, so nobody reads it. `onAlert` is called only when a payment goes on with a warning (`warned`), was stopped (`stopped`), or went on without a check (`not_checked`). `a.text` is one plain sentence with a link to the proof; `a.reasons`, `a.usd`, `a.payTo`, `a.proof` and `a.good_until` come beside it. The same address with the same reasons rings once an hour. The hook does not wait for your function, and if it fails the payment is not affected.
+**A warning that reaches a person (package 0.5.0).** A log keeps everything, so nobody reads it. `onAlert` is called only when a payment goes on with a warning (`warned`), was stopped (`stopped`), or went on without a check (`not_checked`). `a.text` is one plain sentence with a link to the proof; `a.reasons`, `a.usd`, `a.payTo`, `a.proof` and `a.good_until` come beside it. The same address with the same reasons rings once an hour. The hook does not wait for your function, and if it fails the payment is not affected. When only a limit stopped a payment, `a.approve` is a link where the owner of the agent can let that one payment through, once (package 0.5.2, [`gate.approval.v1`](https://agenticfinancegraph.com/def/gate.approval.v1)); a planted copy never gets one.
 
 **A yes is good for ten minutes ([`gate.answer.validity.v1`](https://agenticfinancegraph.com/def/gate.answer.validity.v1)).** Every answer that is not a block carries `good_until`. The hook asks right before the payment is signed, so it needs nothing from you. If your program holds a payment for a person after the check, ask again.
 
