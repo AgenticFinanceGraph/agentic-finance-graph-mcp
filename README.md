@@ -48,6 +48,8 @@ docker run -i --rm afg-mcp
 
 34 tools, free. Five to start with: `offer_check` when a shop asks for money, `payee_facts` for an address, `payment_outcome` when no answer came after a payment, `wallet_permissions` and `self_check` for your own agent.
 
+An agent that only pays needs eight of them, and they stand alone at `https://agenticfinanceguard.com/mcp`: `offer_check`, `payee_facts`, `gate_check`, `usual_price`, `payment_outcome`, `wallet_permissions`, `self_check`, `kya_file`. The same answers, about a third of the reading.
+
 | Tool | What it returns |
 |---|---|
 | `market_state` | Headline figures, each with value, unit, measurement time and definition id |
