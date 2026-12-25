@@ -1,5 +1,12 @@
 # Changelog
 
+## Package 0.5.3 — 25 December 2026
+
+- **The guard stands in front of command-line wallets, too: `guard --once`.** `afg guard --once -- your-wallet pay --to 0x… --amount 1` checks every address in that one command, in its JSON or base64 bill and in the files it names, and then starts it with exactly the same words, or does not start it (exit code 2, the reason on stderr). On Windows no shell reads the words a second time.
+- **It remembers whom you paid: `--remember paid.txt`.** One address a line. A look-alike of an address you paid last week is refused, also after a restart.
+- **More tool names are read.** `request_payout`, `make_payment`, `create_payout`, `fetch_with_payment`, `sendusdc` and the like are payments. `get_payment_history` and `payout_status` are questions and go through, so you can still ask your wallet about a fake.
+- **An x402 bill in base64 is opened,** as it travels in a header, and every offer in it is checked, not only the first.
+
 ## Package 0.5.2 — 25 December 2026
 
 - **What does this shop ask for? `afg offer`.** One ordinary request to any x402 shop, nothing signed. It lists the ways to pay and names what can be seen without paying: test money taken beside real money, an address nobody holds a key for, a wrong address or name for USDC, a misspelt network, an address whose capital letters do not fit, a signature that stays good for days or ends within seconds. In code: `offerNotes` from `agentic-finance-graph/bin/offer.mjs`. The names of USDC on ten networks were read from the token contracts.
