@@ -217,15 +217,29 @@ npx agentic-finance-graph signature payment.txt
 
 It says who can use it, for how much and until when, and it tells a payment from a permit that opens the wallet. It reads x402 payments (exact and upto) and the permits of EIP-2612 and Permit2, on your computer. `makeGateHook` says by itself when a shop asks for a signature that stays good for more than an hour (`maxValidSeconds`; with `onLongSignature: "abort"` the payment stops).
 
-## Do you sell over x402? Test your own shop (0.5.0)
+## What does this shop ask for? (0.5.2)
+
+```
+npx agentic-finance-graph offer https://shop.example/api/thing
+```
+
+One ordinary request, the same as any buyer sends, and nothing is signed. It lists the ways to pay and says what stands out:
+
+- **It loses money:** test money is taken for the same page, the price is zero, or the payment goes to an address nobody holds a key for.
+- **It stops buyers:** a price that is not a whole number of units, a misspelt network, a wrong address or name for USDC, a signature that ends within seconds.
+- **Good to know before you sign:** a signed payment stays good for days, or the offer is made out for another site.
+
+On 25 December 2026 we read the offers of 2,066 shops: 21 also took test money, 3 asked zero, 2 were paid at an address nobody holds. Payments through Circle's Gateway are known: their signatures stay good for seven days because Circle takes nothing shorter. In code: `offerNotes` from `agentic-finance-graph/bin/offer.mjs`.
+
+## Do you sell over x402? Test your own shop (0.5.0, wider in 0.5.2)
 
 ```
 npx agentic-finance-graph shop-test https://shop.example/api/thing
 ```
 
-The command asks your route for its terms, then pays wrongly about 17 times and shows which payments your shop accepts: one unit less than the price, somebody else's address, an expired signature, another token or network, the buyer's own lower price in the terms, a wallet without money, the same payment twice. A [study of 300 x402 projects](https://arxiv.org/abs/2612.36511) confirmed 77 new mistakes; in 43% of them the goods leave before the money is there.
+The command asks your route for its terms and says what stands out in them. Then it pays wrongly about 19 times and shows which payments your shop accepts: one unit less than the price, somebody else's address, an expired signature, another token or network, the buyer's own lower price in the terms, a wallet without money, the same payment twice, one payment five times at once. Then it asks for the page without any payment in seven other ways: another spelling of the address, another method, an empty payment. A [study of 300 x402 projects](https://arxiv.org/abs/2612.36511) confirmed 77 new mistakes; in 43% of them the goods leave before the money is there.
 
-No money can move. Each payment is signed with a key made up for this run, for an address that holds nothing. A shop on your own computer or local network is tried at once. For any other shop the command first gives you one line to put at `/.well-known/x402-shop-test.txt`, so it cannot be pointed at a stranger. It ends with exit code 1 when something was accepted, so it can stand in a build.
+No money can move. Each payment is signed with a key made up for this run, for an address that holds nothing. A shop on your own computer or local network is tried at once. For any other shop the command first gives you one line to put at `/.well-known/x402-shop-test.txt`, so it cannot be pointed at a stranger. It ends with exit code 1 when something got through, so it can stand in a build. A site that answers every address with the same page is not counted as an open door.
 
 If your shop gives every payment the same answer as a request without one, the command says that the run proves nothing. What a refusal means: nothing was handed over. It does not say which of your checks refused; your shop's own words stand beside each line. For POST routes: `--method POST --body '{"a":1}'`.
 

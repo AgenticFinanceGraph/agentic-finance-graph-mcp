@@ -1,5 +1,11 @@
 # Changelog
 
+## Package 0.5.2 — 25 December 2026
+
+- **What does this shop ask for? `afg offer`.** One ordinary request to any x402 shop, nothing signed. It lists the ways to pay and names what can be seen without paying: test money taken beside real money, a price of zero, an address nobody holds a key for, a wrong address or name for USDC, a misspelt network, a signature that stays good for days or ends within seconds. In code: `offerNotes` from `agentic-finance-graph/bin/offer.mjs`. The names of USDC on ten networks were read from the token contracts.
+- **The shop test looks at the door, too.** `shop-test` asks for your page without any payment in seven other ways (a slash at the end, two slashes, capital letters, a letter written as its code, one more parameter, another method, an empty payment) and shows which ones hand something over. A site that answers every address with the same page is not counted.
+- **Two more wrong payments:** one payment sent five times at once, and a payment in the header of the other x402 version. It also says what stands out in your own offer.
+
 ## Package 0.5.1 — 24 December 2026
 
 - **Who can use this signature? `afg signature`.** Give it a file with a PAYMENT-SIGNATURE or X-PAYMENT header, or with the JSON a wallet shows before it signs, and it says who can use it, for how much and until when. It reads x402 payments (exact and upto) and the permits of EIP-2612 and Permit2, on your computer. In code: `readSignature` from `agentic-finance-graph/bin/signature.mjs`. The same reader stands on [Agentic Finance Guard](https://agenticfinanceguard.com/ai-agent-security#signature).
