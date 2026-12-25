@@ -38,6 +38,10 @@
    owner opens it, sees the receiver and the amount, and signs: that one payment passes, once. Your program then tries
    the payment again. A planted copy never gets such a link.
 
+   onKnownFake (0.5.2; default "abort"): a policy of your own may say nothing about planted copies, and then the Gate's
+   decision does not name one. An address on our list of planted copies, or one that runs their code, stops the payment
+   all the same. "follow" does what the policy says and nothing more. Our named policies refuse such addresses anyway.
+
    maxValidSeconds (0.5.1; default 3600): how long a signature may stay good. Whoever holds a signed payment can send it to
    the chain until it ends. When a shop asks for longer, the log and onAlert say so ("long_signature"), and with
    onLongSignature: "abort" the payment stops. On 24 December 2026 none of 221 shops asked for more than an hour.
@@ -156,6 +160,8 @@ export function pinOf(check) {
 }
 /** Where the owner can say yes to a payment that only limits stopped (gate.approval.v1), or null. Only an address of the form we know is passed on. */
 export const askLink = (check) => { const u = check && check.ask_the_owner && (typeof check.ask_the_owner === "string" ? check.ask_the_owner : check.ask_the_owner.url); return typeof u === "string" && /^https:\/\/agenticfinanceguard\.com\/desk\?approve=gd_[0-9a-f]{24}$/.test(u) ? u : null; };
+/** Is the address a known planted copy, whatever the decision says? Read from the facts of the answer, and from known_fake, where the server says it itself. */
+export const knownFake = (check) => { const f = (check && check.facts && check.facts.facts) || {}; return !!(check && check.known_fake) || (f.planted_lookalike && f.planted_lookalike.value === true) || (f.planted_code && f.planted_code.value === true) || false; };
 /** The reason an abort gives. When the pinned policy decided, it names the pin and gives the pin's reasons, so a block
     under an asked policy that never blocks (log-only) does not read "no reason". */
 export function abortReason(check, decision) {
@@ -222,6 +228,7 @@ export function makeGateHook(opts = {}) {
   const maxValidSeconds = opts.maxValidSeconds ?? 3600, onLongSignature = opts.onLongSignature || "warn";
   if (typeof maxValidSeconds !== "number" || !(maxValidSeconds > 0)) throw new Error("maxValidSeconds must be a number of seconds above 0");
   if (!["warn", "abort"].includes(onLongSignature)) throw new Error("onLongSignature must be warn or abort");
+  const onKnownFake = opts.onKnownFake || "abort"; if (!["abort", "follow"].includes(onKnownFake)) throw new Error("onKnownFake must be abort or follow");
   if (opts.onAlert != null && typeof opts.onAlert !== "function") throw new Error("onAlert must be a function: it gets one object for each payment a person should see");
   const write = opts.log || (() => {}), alert = opts.onAlert ? makeAlerter(opts.onAlert, { now, agent: opts.agent }) : null;
   const log = (d) => { if (alert) alert(d); write(d); };
@@ -266,6 +273,9 @@ export function makeGateHook(opts = {}) {
     const facts = { kind: check.facts?.kind ?? null, paid_by_registered_agents: check.facts?.pop ?? null, frozen: !!check.facts?.frozen, v2: check.score_v2 ? { level: check.score_v2.level, reasons: check.score_v2.reasons } : null, as_of: check.as_of || null, good_until: check.good_until || null, decision_id: check.decision_id || null };
     const pinned = pinOf(check);
     if (abortOn.includes(decision)) { const reason = abortReason(check, decision); log({ ...base, decision: "abort", gate: decision, reasons: check.reasons, facts, pending, receipt: check.receipt || null, ask_the_owner: askLink(check), ...pinned }); return { abort: true, reason }; }
+    /* 0.5.2: a policy that says nothing about planted copies does not make one a seller. log-only only writes down, also here, unless you asked for the stop */
+    if (knownFake(check) && onKnownFake === "abort" && ((opts.policy && !(check.reasons || []).some((r) => /planted_(lookalike|code)/.test(r))) || opts.onKnownFake === "abort")) {
+      const reason = "Agentic Finance Guard: the address is a known planted copy of another one, and your policy says nothing about such addresses (decision " + check.decision_id + "). To follow the policy alone, set onKnownFake: \"follow\"."; log({ ...base, decision: "abort", gate: decision, known_fake: true, reasons: ["planted_lookalike"], facts, pending, receipt: check.receipt || null, ask_the_owner: null, ...pinned }); return { abort: true, reason }; }
     if (decision === "allow") { allowedAt.delete(payTo); allowedAt.set(payTo, { t: now(), usd }); if (allowedAt.size > 1000) allowedAt.delete(allowedAt.keys().next().value); } else allowedAt.delete(payTo);
     log({ ...base, decision: "allow", gate: decision, reasons: check.reasons, facts, pending, receipt: check.receipt || null, ...pinned });
   };
