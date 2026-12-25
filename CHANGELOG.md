@@ -5,6 +5,7 @@
 - **The guard stands in front of command-line wallets, too: `guard --once`.** `afg guard --once -- your-wallet pay --to 0x… --amount 1` checks every address in that one command, in its JSON or base64 bill and in the files it names, and then starts it with exactly the same words, or does not start it (exit code 2, the reason on stderr). On Windows no shell reads the words a second time.
 - **It remembers whom you paid: `--remember paid.txt`.** One address a line. A look-alike of an address you paid last week is refused, also after a restart.
 - **More tool names are read.** `request_payout`, `make_payment`, `create_payout`, `fetch_with_payment`, `sendusdc` and the like are payments. `get_payment_history` and `payout_status` are questions and go through, so you can still ask your wallet about a fake.
+- **Tried with a real wallet: FluxA.** Two payments on Base went through the guard ($0.01 and $0.002), and four payments to a known fake did not, on its command line and through its MCP server. The lines to copy are in the README.
 - **An x402 bill in base64 is opened,** as it travels in a header, and every offer in it is checked, not only the first.
 
 ## Package 0.5.2 — 25 December 2026

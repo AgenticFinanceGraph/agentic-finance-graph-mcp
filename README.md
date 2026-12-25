@@ -314,6 +314,16 @@ It reads the words of the command and the files it names (`@bill.json`, `bill.js
 
 Give your agent a small script that holds this line, so that it calls the script and not the wallet. In code: `decideCommand` and `runOnce` from `agentic-finance-graph/bin/guard.mjs`.
 
+**With a FluxA wallet.** [FluxA](https://fluxapay.xyz) is a USDC wallet for agents on Base. You sign a budget, and the agent pays from it with the command `fluxa-wallet`. The budget says how much. The guard looks at who gets it:
+
+```
+npx -y agentic-finance-graph guard --once --remember paid.txt -- fluxa-wallet x402 --mandate <id> --payload '<the 402 answer>'
+npx -y agentic-finance-graph guard --once --remember paid.txt -- fluxa-wallet payout --to 0x… --amount 2000 --id <id>
+npx -y agentic-finance-graph guard -- npx -y @fluxa-pay/fluxa-wallet-mcp
+```
+
+The third line stands in front of its MCP server. Tried on 25 December 2026 with a real account: two payments went through ($0.01 and $0.002), and payments to a known fake were stopped four times out of four, as an x402 payment and as a payout, on the command line and through the MCP server. FluxA is not involved in this package.
+
 ## A policy file for agent wallets (Open Wallet Standard)
 
 Wallets that follow the [Open Wallet Standard](https://github.com/open-wallet-standard/core)'s policy engine can run a program before every signature: the request goes in as JSON, `{"allow": true}` or `{"allow": false, "reason": "..."}` comes out, inside five seconds. `afg-ows-policy` (in this package, no dependencies) is such a program. Before the wallet signs on Base it reads who would be paid (the receiver of an x402 authorization, of a transfer, of a token transfer; the spender of a permit or an approval) and refuses when that address
