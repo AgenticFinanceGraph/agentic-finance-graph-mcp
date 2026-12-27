@@ -1,0 +1,4 @@
+/* 0.5.4: the names of the Gate's settings the hook accepts. A name it does not know is refused at the start, so a typing mistake is not found at the first payment */
+import test from "node:test"; import assert from "node:assert/strict"; import { makeGateHook, POLICIES } from "../bin/x402-gate-hook.mjs";
+test("every named policy of the Gate is accepted, the newest among them", () => { for (const n of POLICIES) assert.equal(typeof makeGateHook({ agent: "7", policy_name: n }), "function", n); assert.ok(POLICIES.includes("recommended-v6")); assert.equal(new Set(POLICIES).size, POLICIES.length); });
+test("a name nobody has is refused when the program starts", () => { for (const n of ["recommended-v7", "recomended-v6", "RECOMMENDED"]) assert.throws(() => makeGateHook({ agent: "7", policy_name: n }), n); });

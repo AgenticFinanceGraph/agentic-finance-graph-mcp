@@ -1,5 +1,10 @@
 # Changelog
 
+## Package 0.5.4 — 27 December 2026
+
+- **`recommended-v6`, the new recommended settings, is known to the Gate hook.** Ordinary payments pass: held against 33,320 real payments of one week, 98.5% go through without a stop, and every known fake is stopped as before. The limits for new sellers count their money and not their number, $250 in 24 hours for all of them together, and programs known by name (0x, LI.FI, Relay, Across, Circle, Uniswap, Morpho) are not counted as new ([`gate.new_payee.programs.v1`](https://agenticfinancegraph.com/def/gate.new_payee.programs.v1)). `recommended-v5` keeps working as it is.
+- **What the Gate refuses is measured more closely, with no change in your code.** Whether money stays at an address is tried with a payment that is simulated and never sent. A wallet that hands every payment on to somebody else, a wallet that anybody can empty, and an address that empties other people's wallets are a `block` under every named policy but `log-only` ([`payee.facts.v11`](https://agenticfinancegraph.com/def/payee.facts.v11)).
+
 ## Package 0.5.3 — 25 December 2026
 
 - **The guard stands in front of command-line wallets, too: `guard --once`.** `afg guard --once -- your-wallet pay --to 0x… --amount 1` checks every address in that one command, in its JSON or base64 bill and in the files it names, and then starts it with exactly the same words, or does not start it (exit code 2, the reason on stderr). On Windows no shell reads the words a second time.
