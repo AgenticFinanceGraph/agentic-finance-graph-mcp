@@ -164,7 +164,7 @@ npm install agentic-finance-graph
 import { makeGateHook } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
 client.onBeforePaymentCreation(makeGateHook({
   agent: "45978",
-  policy_name: "recommended-v6",              // from package 0.5.4; recommended-v5 before
+  policy_name: "recommended-v6",              // from package 0.6.0; recommended-v5 before
   abortOn: ["block"],
   client_ref: process.env.AFG_CLIENT_REF,   // a random string you create once, for example: openssl rand -hex 16
   log: console.log,
@@ -284,8 +284,10 @@ The guard starts the wallet server and passes every message through, in both dir
 
 1. at home, with no call to anybody: is it a look-alike of an address this session already used, or of one on your own list (the first 3 and the last 4 hex characters are equal and the address is a different one)?
 2. one free call to `/api/planted`, no key: was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run?
+3. in the same call (since 0.6.0): is or was the wallet taken over? On such a wallet stands, or stood, a program of somebody else that hands every payment on to an address which takes in the money of other people's wallets ([`wallet.taken_over.v2`](https://agenticfinancegraph.com/def/wallet.taken_over.v2)). The wallet that pays is not judged by this;
+4. in the same call (since 0.6.0): is the one who is paid an address nobody can spend from: the zero address, a burn address, the contract of a token ([`payee.dead_end.v2`](https://agenticfinancegraph.com/def/payee.dead_end.v2))? The same address in another place, a token in a swap or Permit2 in an approval, is ordinary and goes through.
 
-If either says yes, the call is not passed on. The client gets an ordinary tool result marked `isError`, with the reason in words, so the model reads why. Nothing is signed.
+If one of them says yes, the call is not passed on. The client gets an ordinary tool result marked `isError`, with the reason in words, so the model reads why. Nothing is signed.
 
 It finds addresses given as values, inside CAIP-10 names (`eip155:8453:0x…`), inside ERC-20 calldata (`transfer`, `transferFrom`, `approve`, `transferWithAuthorization`), inside typed data handed over as JSON text, inside an x402 bill as JSON or base64 (every offer in it, not only the first), and inside a raw signed transaction.
 
@@ -294,13 +296,13 @@ It finds addresses given as values, inside CAIP-10 names (`eip155:8453:0x…`), 
 | `--known 0x…,0x…` or `--known-file <path>` | Addresses you pay on purpose. A look-alike of one of them is refused. |
 | `--allow 0x…` | An address the guard never refuses: your decision, after comparing all 40 characters. |
 | `--dry` | Refuses nothing; writes what it would have refused to stderr and to the log. A good first week. |
-| `--on-unavailable warn\|abort\|allow` | When our service does not answer: pass the call on and say so (default), refuse it, or pass it on silently. |
+| `--on-unavailable warn\|abort\|allow` | When something could not be checked (our service does not answer, an address was not read in time, the receiver is a name such as `alice.base.eth`): pass the call on and say so on stderr (default), refuse it, or pass it on silently. |
 | `--remember <path>` | A file with one address a line. Every address that was let through is added, so a look-alike of an address you paid last week is refused, too. |
 | `--once` | Check one command and start it, instead of standing in front of a server (below). |
 | `--tools <regex>`, `--all` | Read other tool names, or every tool call. |
 | `--log <path>` | One JSON line per call that was read. |
 
-What it cannot see: a payee the wallet server chooses by itself and that is not in the call's arguments (an x402 payment whose address comes from the seller's answer: use the [payee hook](#payee-hook-for-x402-clients-no-account-no-configuration) in the client for that); a name the wallet resolves itself (ENS, Basenames); a payment inside calldata of a kind it does not decode; a copy that nobody has seen planted and whose account holds no known code. The list is read on Base; an address on it is refused whatever chain the call names. A finding is a measurement about an address, never a statement about who holds it, and a call that passes is not a statement that the address is safe. Only addresses leave your machine.
+What it cannot see: a payee the wallet server chooses by itself and that is not in the call's arguments (an x402 payment whose address comes from the seller's answer: use the [payee hook](#payee-hook-for-x402-clients-no-account-no-configuration) in the client for that); the address behind a name the wallet resolves itself (ENS, Basenames), which it says; a payment inside calldata of a kind it does not decode; a copy that nobody has seen planted and whose account holds no known code; a wallet whose key was stolen and on which no program stands. The list is read on Base; an address on it is refused whatever chain the call names. A finding is a measurement about an address, never a statement about who holds it, and a call that passes is not a statement that the address is safe. Only addresses leave your machine.
 
 ### A wallet you start from the command line (0.5.3)
 
@@ -310,7 +312,7 @@ Some wallets are a command: `your-wallet pay --to 0x… --amount 1`. Put the sam
 npx -y agentic-finance-graph guard --once --remember paid.txt -- your-wallet pay --to 0x… --amount 1
 ```
 
-It reads the words of the command and the files it names (`@bill.json`, `bill.json`), checks every address in them, and then starts the command with exactly the same words. If an address is a known fake or a look-alike, the command is not started: the reason is on stderr and the exit code is 2. Otherwise you get the wallet's own output and exit code. What the guard cannot see (a command that reads its payment from the input, a file it cannot open) is said, and with `--on-unavailable abort` it stops the command.
+It reads the words of the command and the files it names (`@bill.json`, `bill.json`), checks every address in them, and then starts the command with exactly the same words. If an address is a known fake or a look-alike, belongs to a wallet that was taken over, or is one nobody can spend from, the command is not started: the reason is on stderr and the exit code is 2. Otherwise you get the wallet's own output and exit code. What the guard cannot see (a command that reads its payment from the input, a file it cannot open) is said, and with `--on-unavailable abort` it stops the command.
 
 Give your agent a small script that holds this line, so that it calls the script and not the wallet. In code: `decideCommand` and `runOnce` from `agentic-finance-graph/bin/guard.mjs`.
 

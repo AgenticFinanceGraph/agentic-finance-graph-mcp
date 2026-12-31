@@ -1,9 +1,13 @@
 # Changelog
 
-## Package 0.5.4 — 27 December 2026
+## Package 0.6.0 — 1 January 2027
 
+- **The guard refuses a wallet that was taken over.** Somebody who gets hold of a wallet's key can put a program on it that hands every payment on at once. A payment to such a wallet is not passed on, neither is one to an address that collects from such wallets, nor one to a wallet on which such a program stood before: whoever put it there had the key. The refusal says which of the three it is and, for the last one, the date it was first seen ([`wallet.taken_over.v2`](https://agenticfinancegraph.com/def/wallet.taken_over.v2)).
+- **The guard refuses an address nobody can spend from.** The zero address, a burn address, the contract of a token, a placeholder ([`payee.dead_end.v2`](https://agenticfinancegraph.com/def/payee.dead_end.v2)). It is asked about the one who is paid, so a swap that names a token, an approval for Permit2 or a call of a token's contract goes through as before.
+- **What could not be checked is said.** A receiver given as a name (`alice.base.eth`), something that is no address (`0x1234`) and an address our service had no time to read in full are named on stderr; with `--on-unavailable abort` the call is refused. A list of more than 100 addresses is asked in parts, to the end. A line that breaks is tried a second time inside the same time limit, and our service answers 120 such questions a minute for one caller (it was 12).
+- **`write_contract` and `invoke_contract` are read** like the other tools that move value.
 - **`recommended-v6`, the new recommended settings, is known to the Gate hook.** Ordinary payments pass: held against 33,320 real payments of one week, 98.5% go through without a stop, and every known fake is stopped as before. The limits for new sellers count their money and not their number, $250 in 24 hours for all of them together, and programs known by name (0x, LI.FI, Relay, Across, Circle, Uniswap, Morpho) are not counted as new ([`gate.new_payee.programs.v1`](https://agenticfinancegraph.com/def/gate.new_payee.programs.v1)). `recommended-v5` keeps working as it is.
-- **What the Gate refuses is measured more closely, with no change in your code.** Whether money stays at an address is tried with a payment that is simulated and never sent. A wallet that hands every payment on to somebody else, a wallet that anybody can empty, and an address that empties other people's wallets are a `block` under every named policy but `log-only` ([`payee.facts.v11`](https://agenticfinancegraph.com/def/payee.facts.v11)).
+- **What the Gate refuses is measured more closely, with no change in your code.** Whether money stays at an address is tried with a payment that is simulated and never sent. A wallet that hands every payment on to somebody else, a wallet that anybody can empty, and an address that empties other people's wallets are a `block` under every named policy but `log-only` ([`payee.facts.v12`](https://agenticfinancegraph.com/def/payee.facts.v12)).
 
 ## Package 0.5.3 — 25 December 2026
 
