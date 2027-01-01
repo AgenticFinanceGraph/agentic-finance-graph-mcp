@@ -12,7 +12,7 @@ import { movesValue, addressesIn, decideCall, decideCommand, parseArgs, windowsP
 const AFG = fileURLToPath(new URL("../bin/afg.mjs", import.meta.url)), USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const CLEAN = "0x4cd00e387622c35bddb9b4c962c136462338bc31", TWIN = "0x4cdffffffffffffffffffffffffffffffffffc31".replace(/fc31$/, "bc31"), COPY = "0x30a6d66a5dbd584275de09df4cda77721272641e";
 const offer = (payTo, more = {}) => ({ scheme: "exact", network: "eip155:8453", amount: "2000", asset: USDC, payTo, ...more }), bill = (...accepts) => JSON.stringify({ x402Version: 2, accepts }), b64 = (s) => Buffer.from(s).toString("base64");
-const answer = (addresses) => ({ results: addresses.map((address) => ({ address, planted: address === COPY, basis: address === COPY ? ["list"] : [], list: { first_planted: "2026-10-01T00:00:00Z" } })) });
+const answer = (addresses) => ({ results: addresses.map((address) => ({ address, planted: address === COPY, basis: address === COPY ? ["list"] : [], list: { first_planted: "2026-10-01T00:00:00Z" }, taken_over: { now: false, before: null } })) });
 const service = () => { const asked = []; return { asked, post: async (url, body) => { asked.push(...body.addresses); return answer(body.addresses); } }; };
 
 test("a name that pays is read, a question is not", () => {

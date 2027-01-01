@@ -12,10 +12,10 @@
 
      // npm install agentic-finance-graph
      import { makeGateHook } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
-     client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v5", abortOn: ["block"] }));
+     client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v6", abortOn: ["block"] }));
 
    Options: agent (your agent's token id, slug or bound wallet; required), policy_name (log-only | balanced | recommended |
-   recommended-v3 | recommended-v4 | recommended-v5 | strict) or policy (your own object in the AP2 vocabulary), abortOn (decisions that abort; default
+   recommended-v3 | recommended-v4 | recommended-v5 | recommended-v6 | strict) or policy (your own object in the AP2 vocabulary), abortOn (decisions that abort; default
    ["block"]), onUnavailable ("warn" allows and logs when AFG cannot be reached, the default; "abort" fails closed;
    "allow" fails open silently), key (your key for the Gate, afgg_…: its own limit instead of 30 checks a minute for one
    internet address; keep it out of the model's reach), onLimit (when the limit of checks a minute is reached; "known",
@@ -31,7 +31,7 @@
    reasons rings once an hour; the log keeps every one. It is not waited for, and if it fails the payment is not
    affected.
 
-     makeGateHook({ agent: "45978", policy_name: "recommended-v5", onAlert: (a) => sendToMyChat(a.text) })
+     makeGateHook({ agent: "45978", policy_name: "recommended-v6", onAlert: (a) => sendToMyChat(a.text) })
 
    A payment you want and a limit stopped (0.5.2, gate.approval.v1): when only limits stand against it, and nothing that is
    known about the address, the reason of the abort, the log (ask_the_owner) and the alert (approve) carry a link. The
@@ -105,7 +105,7 @@ export function makeServiceCodeExtension(own = [], { afg = true } = {}) {
 
 export const MCP_URL = "https://agenticfinancegraph.com/mcp";
 export const DECISIONS = ["block", "warn", "log", "allow"];
-export const POLICIES = ["log-only", "balanced", "recommended", "recommended-v3", "recommended-v4", "recommended-v5", "strict"];
+export const POLICIES = ["log-only", "balanced", "recommended", "recommended-v3", "recommended-v4", "recommended-v5", "recommended-v6", "strict"];
 export const KNOWN_SCHEMES = ["exact", "batch-settlement"];
 export const CLIENT_REF = /^[A-Za-z0-9_.-]{16,64}$/;
 

@@ -16,7 +16,7 @@ const CLEAN = "0x4cd00e387622c35bddb9b4c962c136462338bc31";
 const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const pad = (a) => a.slice(2).padStart(64, "0"), amount = "0".repeat(60) + "07d0";
 const planted = (rows) => async () => ({ results: rows });
-const rowOf = (address, yes) => ({ address, planted: yes, basis: yes ? ["list"] : [], list: yes ? { planted: true, first_planted: "2026-10-25T00:11:27.000Z" } : { planted: false } });
+const rowOf = (address, yes) => ({ address, planted: yes, basis: yes ? ["list"] : [], list: yes ? { planted: true, first_planted: "2026-10-25T00:11:27.000Z" } : { planted: false }, taken_over: { now: false, before: null } });
 const fresh = () => ({ paid: new Set(), cache: new Map() });
 
 test("addresses are found where a wallet tool carries them", () => {

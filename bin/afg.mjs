@@ -43,7 +43,7 @@ import { runCli as booksVerify } from "./booksverify.mjs";
 
 const URL_ = process.env.AFG_MCP_URL || "https://agenticfinancegraph.com/mcp";
 const API_ = process.env.AFG_API_URL || URL_.replace(/\/mcp\/?$/, "");
-const VERSION = "0.5.3";
+const VERSION = "0.6.0";
 
 async function post(msg) {
   const r = await fetch(URL_, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "afg-cli/" + VERSION }, body: JSON.stringify(msg), signal: AbortSignal.timeout(30000) });
@@ -196,7 +196,7 @@ try {
     case "facts": print(await tool("payee_facts", Object.assign({ payee: a1 || "" }, a2 ? { agent: a2 } : {}, a3 ? { amount_usd: Number(a3) } : {}))); break;
     case "gate": {
       const amount = Number(a3);
-      if (!a1 || !a2 || !Number.isFinite(amount)) throw new Error("usage: afg gate <agent> <payee 0x…> <usd> [policy: log-only|balanced|recommended|recommended-v3|recommended-v4|recommended-v5|strict]");
+      if (!a1 || !a2 || !Number.isFinite(amount)) throw new Error("usage: afg gate <agent> <payee 0x…> <usd> [policy: log-only|balanced|recommended|recommended-v3|recommended-v4|recommended-v5|recommended-v6|strict]");
       const policy = process.argv[6] || "log-only";
       print(await tool("gate_check", { agent: a1, payee: a2, amount_usd: amount, policy_name: policy })); break;
     }

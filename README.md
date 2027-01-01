@@ -71,7 +71,7 @@ An agent that only pays needs eight of them, and they stand alone at `https://ag
 | `verify_sum_log` | The skeptical client: verifies the Ed25519 signature on the Merkle-sum head over every counted payment, climbs one agent's proof to the root and the total, reports what changed since the head you kept, and verifies the statement log's signed head and consistency proof |
 | `agent_pattern` | Advisory since 1 Nov 2026 (shadow from 16 Oct): is the agent's newest counted payment in character for it ([`behaviour.out_of_character.v6`](https://agenticfinancegraph.com/def/behaviour.out_of_character.v6): the score of v3, and a wallet's own exchange, bridge to its own address or deposit into its own position reads none): level none / notable / major with the reasons that fired, how many of its last 30 days of payments scored, and the market's rates. A level is a pattern for a human to read, never a verdict; nothing is blocked from it |
 | `payee_facts` | Thirteen measured facts about an address an agent or any wallet is about to pay ([`payee.facts.v10`](https://agenticfinancegraph.com/def/payee.facts.v10)): whether another address holds a spend permission in force on it (a Coinbase smart-wallet permission that lets the spender take money from the address without a new signature), whether the address itself is a planted look-alike copy (by our list of planted copies, and by the code of its account), code kind and any known sweeper delegate, relay shape, swaps into unfreezable assets, who funds it and where it exits, claim-on-proof selectors, issuer freeze, how many registered agents pay it, the dispersion of prices paid into it, and the paying agent's own history of oversize payments; with the paying agent, or any Base wallet as `payer`, whether it is a look-alike of an address that payer already paid (a contract that three or more other agents pay is not read as one), and with the amount whether it is a never-paid destination at a new size. Each fact carries value, evidence, method and time; an unavailable channel is said, never guessed |
-| `gate_check` | Advisory since 1 Nov 2026 (log-only from 16 Oct): can this agent pay this address, now, this much? The payee facts, the agent's own context from our ledger (past-only, never from the caller), the out-of-character level of the payment, and a decision under a policy in the AP2 mandate vocabulary (`allowed_payees`, `amount_range`, `budget`, `agent_recurrence`, `execution_date`; ours: `new_payee`, `refuse_conditions`, `signal`) — block / warn / log / allow with every reason, recorded. Unknown constraints fail closed. Named policies: `log-only` (default), `balanced`, `recommended`, `recommended-v3`, `recommended-v4`, `recommended-v5` (the newest: it also asks once when the same payment goes out more than 60 times in an hour), `strict`. We never block anything; your client decides, and decides its own fail mode. A yes is good for ten minutes: `good_until` ([`gate.answer.validity.v1`](https://agenticfinancegraph.com/def/gate.answer.validity.v1)) Since 25 Dec 2026: `object`, what the wallet is about to sign or send (typed data, a transaction, a batch of calls), is held against this one payment ([`gate.object.v2`](https://agenticfinancegraph.com/def/gate.object.v2)); a policy of your own can let new sellers start small ([`gate.new_payee.trial.v1`](https://agenticfinancegraph.com/def/gate.new_payee.trial.v1)); when only limits stand against a payment, `ask_the_owner` is a link where the owner of the agent can say yes to it, once ([`gate.approval.v1`](https://agenticfinancegraph.com/def/gate.approval.v1)). `answer: "short"` is the same check in about 150 tokens |
+| `gate_check` | Advisory since 1 Nov 2026 (log-only from 16 Oct): can this agent pay this address, now, this much? The payee facts, the agent's own context from our ledger (past-only, never from the caller), the out-of-character level of the payment, and a decision under a policy in the AP2 mandate vocabulary (`allowed_payees`, `amount_range`, `budget`, `agent_recurrence`, `execution_date`; ours: `new_payee`, `refuse_conditions`, `signal`) — block / warn / log / allow with every reason, recorded. Unknown constraints fail closed. Named policies: `log-only` (default), `balanced`, `recommended`, `recommended-v3`, `recommended-v4`, `recommended-v5`, `recommended-v6` (the newest: ordinary payments pass, new sellers together get $250 in 24 hours, programs known by name are not counted as new), `strict`. We never block anything; your client decides, and decides its own fail mode. A yes is good for ten minutes: `good_until` ([`gate.answer.validity.v1`](https://agenticfinancegraph.com/def/gate.answer.validity.v1)) Since 25 Dec 2026: `object`, what the wallet is about to sign or send (typed data, a transaction, a batch of calls), is held against this one payment ([`gate.object.v2`](https://agenticfinancegraph.com/def/gate.object.v2)); a policy of your own can let new sellers start small ([`gate.new_payee.trial.v1`](https://agenticfinancegraph.com/def/gate.new_payee.trial.v1)); when only limits stand against a payment, `ask_the_owner` is a link where the owner of the agent can say yes to it, once ([`gate.approval.v1`](https://agenticfinancegraph.com/def/gate.approval.v1)). `answer: "short"` is the same check in about 150 tokens |
 | `offer_check` | A shop answered 402 and wants money: hand over its bill as it is, before you pay. What stands out in it, what is known about the address, whether the price is the usual one, and, with the number of your agent, the Gate's decision ([`x402.offer.check.v1`](https://agenticfinancegraph.com/def/x402.offer.check.v1)) |
 | `usual_price` | Is the price a seller asks its usual one? The median and the highest signed USDC payment one address on Base got in the days before, on how many payments that rests, and how many times the usual price an amount is ([`payee.usual_price.v1`](https://agenticfinancegraph.com/def/payee.usual_price.v1)) |
 | `payment_outcome` | What became of a payment, before you pay again: settled, failed, still open, paid twice, paid above the price, or a signature that can still be cashed ([`payment.outcome.v1`](https://agenticfinancegraph.com/def/payment.outcome.v1)) |
@@ -118,7 +118,7 @@ npx -y agentic-finance-graph chaincheck 57067
 npx -y agentic-finance-graph logwatch
 npx -y agentic-finance-graph pattern 57657
 npx -y agentic-finance-graph facts 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 45978 100
-npx -y agentic-finance-graph gate 45978 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 100 recommended-v5
+npx -y agentic-finance-graph gate 45978 0x424b266c22509a9eb47bcb5b908f40c1157cc2a1 100 recommended-v6
 npx -y agentic-finance-graph pass 57657
 npx -y agentic-finance-graph blast 57657
 npx -y agentic-finance-graph booksverify 57657 2026-10
@@ -164,7 +164,7 @@ npm install agentic-finance-graph
 import { makeGateHook } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
 client.onBeforePaymentCreation(makeGateHook({
   agent: "45978",
-  policy_name: "recommended-v5",              // from package 0.5.0; recommended-v4 before
+  policy_name: "recommended-v6",              // from package 0.6.0; recommended-v5 before
   abortOn: ["block"],
   client_ref: process.env.AFG_CLIENT_REF,   // a random string you create once, for example: openssl rand -hex 16
   log: console.log,
@@ -284,8 +284,10 @@ The guard starts the wallet server and passes every message through, in both dir
 
 1. at home, with no call to anybody: is it a look-alike of an address this session already used, or of one on your own list (the first 3 and the last 4 hex characters are equal and the address is a different one)?
 2. one free call to `/api/planted`, no key: was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run?
+3. in the same call (since 0.6.0): is or was the wallet taken over? On such a wallet stands, or stood, a program of somebody else that hands every payment on to an address which takes in the money of other people's wallets ([`wallet.taken_over.v2`](https://agenticfinancegraph.com/def/wallet.taken_over.v2)). The wallet that pays is not judged by this;
+4. in the same call (since 0.6.0): is the one who is paid an address nobody can spend from: the zero address, a burn address, the contract of a token ([`payee.dead_end.v2`](https://agenticfinancegraph.com/def/payee.dead_end.v2))? The same address in another place, a token in a swap or Permit2 in an approval, is ordinary and goes through.
 
-If either says yes, the call is not passed on. The client gets an ordinary tool result marked `isError`, with the reason in words, so the model reads why. Nothing is signed.
+If one of them says yes, the call is not passed on. The client gets an ordinary tool result marked `isError`, with the reason in words, so the model reads why. Nothing is signed.
 
 It finds addresses given as values, inside CAIP-10 names (`eip155:8453:0x…`), inside ERC-20 calldata (`transfer`, `transferFrom`, `approve`, `transferWithAuthorization`), inside typed data handed over as JSON text, inside an x402 bill as JSON or base64 (every offer in it, not only the first), and inside a raw signed transaction.
 
@@ -294,13 +296,13 @@ It finds addresses given as values, inside CAIP-10 names (`eip155:8453:0x…`), 
 | `--known 0x…,0x…` or `--known-file <path>` | Addresses you pay on purpose. A look-alike of one of them is refused. |
 | `--allow 0x…` | An address the guard never refuses: your decision, after comparing all 40 characters. |
 | `--dry` | Refuses nothing; writes what it would have refused to stderr and to the log. A good first week. |
-| `--on-unavailable warn\|abort\|allow` | When our service does not answer: pass the call on and say so (default), refuse it, or pass it on silently. |
+| `--on-unavailable warn\|abort\|allow` | When something could not be checked (our service does not answer, an address was not read in time, the receiver is a name such as `alice.base.eth`): pass the call on and say so on stderr (default), refuse it, or pass it on silently. |
 | `--remember <path>` | A file with one address a line. Every address that was let through is added, so a look-alike of an address you paid last week is refused, too. |
 | `--once` | Check one command and start it, instead of standing in front of a server (below). |
 | `--tools <regex>`, `--all` | Read other tool names, or every tool call. |
 | `--log <path>` | One JSON line per call that was read. |
 
-What it cannot see: a payee the wallet server chooses by itself and that is not in the call's arguments (an x402 payment whose address comes from the seller's answer: use the [payee hook](#payee-hook-for-x402-clients-no-account-no-configuration) in the client for that); a name the wallet resolves itself (ENS, Basenames); a payment inside calldata of a kind it does not decode; a copy that nobody has seen planted and whose account holds no known code. The list is read on Base; an address on it is refused whatever chain the call names. A finding is a measurement about an address, never a statement about who holds it, and a call that passes is not a statement that the address is safe. Only addresses leave your machine.
+What it cannot see: a payee the wallet server chooses by itself and that is not in the call's arguments (an x402 payment whose address comes from the seller's answer: use the [payee hook](#payee-hook-for-x402-clients-no-account-no-configuration) in the client for that); the address behind a name the wallet resolves itself (ENS, Basenames), which it says; a payment inside calldata of a kind it does not decode; a copy that nobody has seen planted and whose account holds no known code; a wallet whose key was stolen and on which no program stands. The list is read on Base; an address on it is refused whatever chain the call names. A finding is a measurement about an address, never a statement about who holds it, and a call that passes is not a statement that the address is safe. Only addresses leave your machine.
 
 ### A wallet you start from the command line (0.5.3)
 
@@ -310,7 +312,7 @@ Some wallets are a command: `your-wallet pay --to 0x… --amount 1`. Put the sam
 npx -y agentic-finance-graph guard --once --remember paid.txt -- your-wallet pay --to 0x… --amount 1
 ```
 
-It reads the words of the command and the files it names (`@bill.json`, `bill.json`), checks every address in them, and then starts the command with exactly the same words. If an address is a known fake or a look-alike, the command is not started: the reason is on stderr and the exit code is 2. Otherwise you get the wallet's own output and exit code. What the guard cannot see (a command that reads its payment from the input, a file it cannot open) is said, and with `--on-unavailable abort` it stops the command.
+It reads the words of the command and the files it names (`@bill.json`, `bill.json`), checks every address in them, and then starts the command with exactly the same words. If an address is a known fake or a look-alike, belongs to a wallet that was taken over, or is one nobody can spend from, the command is not started: the reason is on stderr and the exit code is 2. Otherwise you get the wallet's own output and exit code. What the guard cannot see (a command that reads its payment from the input, a file it cannot open) is said, and with `--on-unavailable abort` it stops the command.
 
 Give your agent a small script that holds this line, so that it calls the script and not the wallet. In code: `decideCommand` and `runOnce` from `agentic-finance-graph/bin/guard.mjs`.
 
@@ -358,7 +360,7 @@ Base reads [Builder Codes](https://docs.base.org/specifications/builder-codes/ov
 ```js
 import { makeGateHook, makeServiceCodeExtension } from "agentic-finance-graph/bin/x402-gate-hook.mjs";
 
-client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v5" }));
+client.onBeforePaymentCreation(makeGateHook({ agent: "45978", policy_name: "recommended-v6" }));
 client.registerExtension(makeServiceCodeExtension(["bc_your_own_code"]));   // yours first, ours after it
 ```
 

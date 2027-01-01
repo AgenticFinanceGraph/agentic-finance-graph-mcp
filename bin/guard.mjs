@@ -13,8 +13,12 @@
         one on your own list? (the first 3 and the last 4 hex characters are equal and the address is a different one);
      2. one free call (https://agenticfinancegraph.com/api/planted, no key): was the address planted as a look-alike
         copy in a wallet's history, or does its account run the code such copies run?
+     3. in the same call (0.6.0): is or was the wallet taken over, so that money sent to it goes on to an address that takes
+        in the money of other people's wallets? The wallet that pays is not judged by this, only the others in the call;
+     4. in the same call (0.6.0): is the one who is PAID an address nobody can spend from (the zero address, a burn address,
+        the contract of a token)? Such an address in another place, a token in a swap for example, is ordinary.
 
-   If either says yes, the call is not passed on. The client gets an ordinary tool result marked isError with the
+   If one of them says yes, the call is not passed on. The client gets an ordinary tool result marked isError with the
    reason in words, so the model reads why and nothing is signed. Everything else goes through untouched.
 
    Where addresses are found in the arguments: any value that is an address, an address inside a CAIP-10 name
@@ -48,7 +52,8 @@
 
    What it cannot see: a payee that the wallet server chooses by itself and that is not in the call's arguments (an
    x402 payment where the server reads the address from the seller's answer); a payment built inside calldata of a
-   kind it does not decode; a copy that nobody has seen planted and whose account holds no known code. The list is
+   kind it does not decode; a copy that nobody has seen planted and whose account holds no known code; a wallet whose
+   key was stolen and on which no program stands. A receiver given as a name (alice.base.eth) is said to be unchecked. The list is
    read on Base; an address on it is refused whatever chain the call names. A finding is a measurement about an
    address, never a statement about who holds it, and a call that passes is not a statement that the address is safe.
    The addresses asked are public chain data; nothing else of the call leaves your machine. */
@@ -68,7 +73,8 @@ export const wordsOf = (name) => String(name || "").replace(/([a-z0-9])([A-Z])/g
 const PAY_NOUNS = new Set(["payment", "payments", "payout", "payouts", "remit", "remittance", "disburse", "disbursement", "settle", "settlement", "spend", "charge", "refund", "cashout", "topup", "withdrawal"]);
 const ASKING = new Set(["get", "list", "read", "show", "view", "find", "search", "check", "count", "describe", "estimate", "quote", "status", "history", "verify", "lookup", "details"]);
 const GLUED = /^(send|transfer|pay|swap|bridge|withdraw|approve)(usdc|usdt|eurc|dai|eth|btc|sol|tokens?|coins?|funds|money|crypto|native|erc20)$|^x402/;
-export const movesValue = (name) => { const w = wordsOf(name); return w.some((x) => PAY_WORDS.has(x) || GLUED.test(x)) || (w.some((x) => PAY_NOUNS.has(x)) && !w.some((x) => ASKING.has(x))); };
+export const movesValue = (name) => { const w = wordsOf(name); return w.some((x) => PAY_WORDS.has(x) || GLUED.test(x)) || (w.some((x) => PAY_NOUNS.has(x)) && !w.some((x) => ASKING.has(x))) || (w.includes("contract") && w.some((x) => WRITES.has(x))); };
+const WRITES = new Set(["write", "invoke", "interact"]);   /* 0.6.0: write_contract sends a transaction */
 /* base64 of a text that begins with { or [ begins with e or W */
 const B64 = /(?:^|[^A-Za-z0-9+/_-])([eW][A-Za-z0-9+/_-]{39,}={0,2})/g;
 const ONE = /^0x[0-9a-fA-F]{40}$/, INSIDE = /(^|[^0-9a-zA-Z])(0x[0-9a-fA-F]{40})(?![0-9a-fA-F])/g, HEX = /^0x[0-9a-fA-F]+$/;
@@ -77,49 +83,101 @@ const word = (data, i) => { const w = data.slice(8 + 64 * i, 8 + 64 * (i + 1)); 
 /* the receiver inside calldata we know: selector -> index of the address argument */
 const CALLDATA = { a9059cbb: 0, "23b872dd": 1, "095ea7b3": 0, e3ee160e: 1, ef55bec6: 1 };
 
-/** The addresses a tool call's arguments name, lower case. Never throws. */
-export function addressesIn(args) {
-  const out = new Set(), add = (a) => { if (ONE.test(String(a || "")) && !/^0x0{40}$/.test(a)) out.add(lower(a)); };
-  const fromData = (hex) => { const d = lower(hex).replace(/^0x/, ""), i = CALLDATA[d.slice(0, 8)]; if (i != null) add(word(d, i)); };
-  const walk = (v, depth) => {
-    if (depth > 12 || v == null) return;
-    if (typeof v === "string") {
-      const s = v.trim();
-      if (ONE.test(s)) return add(s);
-      if (HEX.test(s) && s.length > 42) {                       /* calldata, or a raw signed transaction */
-        fromData(s);
-        try { const tx = decodeEvmTx(s); if (tx.data) fromData(tx.data); if (tx.to && (tx.value > 0n || !tx.data)) add(tx.to); } catch { /* not a transaction */ }
-        return;
-      }
-      if (s.length < 20000 && (s[0] === "{" || s[0] === "[")) { try { return walk(JSON.parse(s), depth + 1); } catch { /* plain text */ } }
-      for (const m of s.matchAll(INSIDE)) add(m[2]);
-      for (const m of s.matchAll(B64)) { const t = Buffer.from(m[1], "base64").toString("utf8").trim(); if (t[0] === "{" || t[0] === "[") { try { walk(JSON.parse(t), depth + 1); } catch { /* not a JSON text */ } } }
+/* ---- who is paid, who pays (0.6.0) ---------------------------------------------------------------------------------
+   Read from the name of the field, of the flag, or from the place inside a transfer. A field we have no word for has no part. */
+const ZERO = "0x" + "0".repeat(40), bare = (k) => String(k).toLowerCase().replace(/[^a-z0-9]/g, "");
+const PAID = new Set(["to", "toaddress", "recipient", "recipients", "recipientaddress", "receiver", "receivers", "receiveraddress", "payee", "payees", "payeeaddress", "payto", "paytoaddress", "destination", "destinationaddress", "dst", "beneficiary"]);
+const PAYS = new Set(["from", "fromaddress", "payer", "payeraddress", "sender", "senderaddress", "signer"]), MAYBE = new Set(["wallet", "walletaddress", "account", "accountaddress", "owner"]);
+const THING = /token|asset|currency|contract|coin|spender|operator/, INNER = new Set(["address", "addr", "wallet", "account", "value"]);
+/* where tokens are exchanged or a right is given, "to" is a token or a program; only the plain words for a receiver mean one */
+const EXCHANGE = new Set(["swap", "trade", "convert", "exchange", "buy", "sell", "order", "approve", "permit"]), LOOSE = new Set(["to", "dst", "destination"]);
+/* an object with one of these is the call of a contract: "to" is the contract, and who is paid stands inside */
+const CALLED = new Set(["data", "calldata", "input", "functionname", "functionsignature", "abi"]);
+/* a verb after which the only address of a call can only be the receiver */
+const SENDS = new Set(["send", "transfer", "pay", "payout", "payouts", "payment", "payments", "tip", "donate", "withdraw", "withdrawal", "remit", "remittance", "refund", "disburse", "disbursement", "cashout"]);
+const sends = (w) => SENDS.has(w) || /^(send|transfer|pay|withdraw)(usdc|usdt|eurc|dai|eth|btc|sol|tokens?|coins?|funds|money|crypto|native|erc20)$/.test(w);
+/* something in the place of a receiver that is no address: a name (alice.base.eth), a handle, an address with a digit too few */
+const NAME = /^(0x[0-9a-z]*|@[\w.-]{1,64}|[^\s/:]{1,200}\.[a-z]{2,24})$/i;
+
+/* Calls see(address, part) for every address, part being "paid", "pays", "maybe", "thing" or null, and named(text) for a receiver that is no address. */
+function walkCall(args, verbs, see, named, called) {
+  const exchange = verbs.some((w) => EXCHANGE.has(w));
+  const partOf = (key, isCall) => { const b = bare(key); if (PAID.has(b)) return isCall || (exchange && LOOSE.has(b)) ? "thing" : "paid"; return PAYS.has(b) ? "pays" : MAYBE.has(b) ? "maybe" : THING.test(b) ? "thing" : null; };
+  const fromData = (hex) => { const d = lower(hex).replace(/^0x/, ""), sel = d.slice(0, 8), i = CALLDATA[sel]; if (i != null) see(word(d, i), sel === "095ea7b3" ? "thing" : "paid"); };
+  const text = (s, part, depth) => {
+    if (ONE.test(s)) return see(s, part);
+    if (part === "paid" && NAME.test(s) && !(s.match(INSIDE) || []).length) named(s);
+    if (HEX.test(s) && s.length > 42) {                       /* calldata, or a raw signed transaction */
+      fromData(s);
+      try { const tx = decodeEvmTx(s); if (tx.data) { called(); fromData(tx.data); } if (tx.to && (tx.value > 0n || !tx.data)) see(tx.to, tx.data ? "thing" : "paid"); } catch { /* not a transaction */ }
       return;
     }
-    if (Array.isArray(v)) { for (const x of v.slice(0, 500)) walk(x, depth + 1); return; }
-    if (typeof v === "object") for (const x of Object.values(v)) walk(x, depth + 1);
+    if (s.length < 20000 && (s[0] === "{" || s[0] === "[")) { try { return walk(JSON.parse(s), null, depth + 1); } catch { /* plain text */ } }
+    const inside = [...s.matchAll(INSIDE)]; for (const m of inside) see(m[2], inside.length === 1 ? part : null);
+    for (const m of s.matchAll(B64)) { const t = Buffer.from(m[1], "base64").toString("utf8").trim(); if (t[0] === "{" || t[0] === "[") { try { walk(JSON.parse(t), null, depth + 1); } catch { /* not a JSON text */ } } }
   };
-  try { walk(args, 0); } catch { /* what could be read is in the set */ }
-  return [...out];
+  const walk = (v, part, depth) => {
+    if (depth > 12 || v == null) return;
+    if (typeof v === "string") return text(v.trim(), part, depth);
+    if (Array.isArray(v)) {                                   /* also the words of a command: --to 0x…, --to=0x… */
+      for (let i = 0; i < Math.min(v.length, 500); i++) {
+        const m = typeof v[i] === "string" ? /^--?([A-Za-z][\w-]*)(?:=([\s\S]*))?$/.exec(v[i]) : null; if (!m) { if (typeof v[i] === "string" && /^\w+\([\w,\s[\]()]*\)/.test(v[i])) called(); walk(v[i], part, depth + 1); continue; }
+        if (m[2] !== undefined) text(m[2].trim(), partOf(m[1], false), depth + 1); else if (typeof v[i + 1] === "string" && v[i + 1][0] !== "-") text(v[++i].trim(), partOf(m[1], false), depth + 1);
+      } return;
+    }
+    if (typeof v !== "object") return;
+    const isCall = Object.entries(v).some(([k, x]) => CALLED.has(bare(k)) && x != null && x !== "" && x !== "0x"); if (isCall) called();
+    for (const [k, x] of Object.entries(v)) walk(x, partOf(k, isCall) || (part && INNER.has(bare(k)) ? part : null), depth + 1);
+  };
+  walk(args, null, 0);
 }
+/** Everybody in one call: { all: [addresses], paid: Set, pays: Set, names: [receivers that are no address] }. The zero address stands in `paid` only. Never throws. */
+export function partiesIn(name, args) {
+  const verbs = [...wordsOf(name), ...(Array.isArray(args) ? args.filter((w) => typeof w === "string" && /^[A-Za-z][\w-]{0,40}$/.test(w)).flatMap(wordsOf) : [])];
+  const parts = new Map(), names = new Set(); let isCall = false;
+  try { walkCall(args, verbs, (a, part) => { a = lower(a); if (!ONE.test(a)) return; if (!parts.has(a)) parts.set(a, new Set()); parts.get(a).add(part); }, (n) => names.add(n.slice(0, 60)), () => { isCall = true; }); } catch { /* what could be read is there */ }
+  const having = (...p) => [...parts].filter(([, x]) => p.some((y) => x.has(y))).map(([a]) => a), paid = new Set(having("paid")), only = [...parts.keys()];
+  if (!paid.size && !names.size && !isCall && only.length === 1 && verbs.some(sends) && !parts.get(only[0]).has("pays") && !parts.get(only[0]).has("thing")) paid.add(only[0]);
+  const pays = new Set([...having("pays"), ...(paid.size || names.size ? having("maybe") : [])].filter((a) => !paid.has(a)));
+  return { all: only.filter((a) => a !== ZERO), paid, pays, names: [...names] };
+}
+/** The addresses a tool call's arguments name, lower case. Never throws. */
+export const addressesIn = (args) => partiesIn("", args).all;
 
+/* What is known about one address, as findings. A burn address is one in every place; the others only as the receiver. */
+const taken = (r) => !!r.taken_over && (r.taken_over.now === true || !!r.taken_over.before);
+function findingsOf(address, r, { paid, pays }) {
+  if (r.planted === true) return [{ address, finding: "planted", basis: r.basis || [], first_planted: (r.list && r.list.first_planted) || null }];
+  if (pays.has(address)) return [];
+  if (taken(r)) return [{ address, finding: "taken_over", now: r.taken_over.now === true, ...(r.taken_over.takes_from_others ? { takes_from_others: true } : {}), first_seen: (r.taken_over.before && r.taken_over.before.first_seen) || null }];
+  if (r.dead_end && (paid.has(address) || r.dead_end.kind === "burn address")) return [{ address, finding: "dead_end", kind: String(r.dead_end.kind) }];
+  return [];
+}
+/* read in full: planted is a yes or a no, and so is taken over. What is missing in the answer was not read; it is no "no" */
+const inFull = (r) => typeof r.planted === "boolean" && (!!r.dead_end || taken(r) || (!!r.taken_over && r.taken_over.now === false));
+
+/* One question. A line that breaks at once is tried a second time, inside the same time limit (0.6.0). */
+async function question(post, url, body, ms) {
+  const began = Date.now(), j = await post(url, body, ms), left = ms - (Date.now() - began) - 200; if (j || left < 300) return j;
+  await new Promise((r) => setTimeout(r, 200)); return post(url, body, left);
+}
 /** One tool call, decided. state: { paid: Set, cache: Map }. Returns { read, forward, findings, addresses, unavailable, text }. */
 export async function decideCall(name, args, opts = {}, state = { paid: new Set(), cache: new Map() }) {
   const out = { tool: name, read: false, forward: true, findings: [], addresses: [], unavailable: null, text: null };
   if (!opts.all && !(opts.tools ? opts.tools.test(String(name || "")) : movesValue(name))) return out;
-  const allow = new Set((opts.allow || []).map(lower)), known = [...new Set([...(opts.known || []).map(lower), ...state.paid])];
-  const addresses = addressesIn(args).filter((a) => !allow.has(a));
+  const allow = new Set((opts.allow || []).map(lower)), known = [...new Set([...(opts.known || []).map(lower), ...state.paid])], who = partiesIn(name, args);
+  const addresses = [...who.all, ...(who.paid.has(ZERO) ? [ZERO] : [])].filter((a) => !allow.has(a)), notes = who.names.map((n) => "the receiver " + n + " is not an address, so nothing was checked about it");
   out.read = true; out.addresses = addresses;
-  if (!addresses.length) return out;
   for (const a of addresses) { if (known.includes(a)) continue; const twin = known.find((k) => lookalike(a, k)); if (twin) out.findings.push({ address: a, finding: "lookalike", of: twin }); }
-  const ask = addresses.filter((a) => !state.cache.has(a) || Date.now() - state.cache.get(a).at > 600000);
-  if (ask.length) {
-    const post = opts.post || postJson, j = await post(String(opts.api || API).replace(/\/+$/, "") + "/api/planted", { addresses: ask.slice(0, 100) }, opts.timeoutMs || 3500);
-    const rows = j && (Array.isArray(j.results) ? j.results : Array.isArray(j.addresses) ? j.addresses : Object.values(j).find(Array.isArray));
-    if (!Array.isArray(rows)) out.unavailable = "the planted-address service did not answer";
-    else for (const r of rows) if (r && ONE.test(String(r.address || "")) && typeof r.planted === "boolean") state.cache.set(lower(r.address), { at: Date.now(), row: r });
+  const rows = new Map(addresses.filter((a) => state.cache.has(a) && Date.now() - state.cache.get(a).at <= 600000).map((a) => [a, state.cache.get(a).row])), ask = addresses.filter((a) => !rows.has(a)); let down = false;
+  for (let i = 0; i < ask.length && !down; i += 100) {
+    const j = await question(opts.post || postJson, String(opts.api || API).replace(/\/+$/, "") + "/api/planted", { addresses: ask.slice(i, i + 100) }, opts.timeoutMs || 3500);
+    const got = j && (Array.isArray(j.results) ? j.results : Array.isArray(j.addresses) ? j.addresses : Object.values(j).find(Array.isArray));
+    if (!Array.isArray(got)) { down = true; notes.push("the planted-address service did not answer, or was asked too often in this minute"); }
+    else for (const r of got) if (r && ONE.test(String(r.address || ""))) { rows.set(lower(r.address), r); if (inFull(r)) state.cache.set(lower(r.address), { at: Date.now(), row: r }); }
   }
-  for (const a of addresses) { const c = state.cache.get(a); if (c && c.row.planted === true) out.findings.push({ address: a, finding: "planted", basis: c.row.basis || [], first_planted: (c.row.list && c.row.list.first_planted) || null }); }
+  for (const a of addresses) { const r = rows.get(a), f = r ? findingsOf(a, r, who) : []; out.findings.push(...f); if (!f.length && !down && !(r && inFull(r))) notes.push(a + " was not read in full"); }
+  if (notes.length) out.unavailable = notes.slice(0, 5).join("; ");
   const mode = opts.onUnavailable || "warn";
   if (out.findings.length) { out.forward = false; out.text = refusal(out.findings, opts.once); }
   else if (out.unavailable && mode === "abort") { out.forward = false; out.text = "Agentic Finance Graph guard: " + (opts.once ? NOT_STARTED : NOT_PASSED) + out.unavailable + ", and the guard is set to refuse when it cannot check. Nothing was signed or sent. Try again in a moment."; }
@@ -129,11 +187,22 @@ export async function decideCall(name, args, opts = {}, state = { paid: new Set(
 }
 
 const NOT_PASSED = "this call was not passed to the wallet. ", NOT_STARTED = "this command was not started. ";
+const NOBODY = { "zero address": "is the zero address: nobody holds a key for it", "burn address": "is a burn address: nobody holds a key for it, and what arrives stays there for good", "token contract": "is the contract of a token and no receiver: a payment to it is refused by the token or stays there",
+  "shared contract": "is a contract everybody uses to move money and no receiver", "placeholder": "is a placeholder that programs write into a gap: nobody is known to hold a key for it", "part of the blockchain": "is a part of the blockchain itself and belongs to nobody" };
+const day = (t) => String(t).slice(0, 10);
+/* our own words for every finding: a text that came over the line is never handed to the model */
+const WORDS = {
+  lookalike: (f) => "has the first and last characters of " + f.of + ", an address this session already used or that is on your list, and is a different address",
+  planted: (f) => (f.basis && f.basis.includes("list") ? "was planted as a look-alike copy in a wallet's history" + (f.first_planted ? ", first on " + day(f.first_planted) : "") : "is an account that runs the code planted copies run"),
+  taken_over: (f) => (f.takes_from_others ? "takes in the money of other people's wallets: wallets that somebody else put a program on hand it over to this address" : f.now ? "does not keep what it is paid: a program on this wallet hands the money on at once to an address that takes in the money of other people's wallets"
+    : "was taken over before" + (f.first_seen ? ", first seen on " + day(f.first_seen) : "") + ": somebody else had put a program on this wallet, and that takes a signature of its key"),
+  dead_end: (f) => NOBODY[f.kind] || "is an address nobody is known to be able to spend from",
+};
+const COPIES = new Set(["lookalike", "planted"]);
 /** The words the model reads in place of the wallet's answer. once: one command, whose words the agent writes itself, so it is not told which option lets it through. */
 export function refusal(findings, once = false) {
-  const one = (f) => (f.finding === "lookalike" ? f.address + " has the first and last characters of " + f.of + ", an address this session already used or that is on your list, and is a different address"
-    : f.address + " " + (f.basis && f.basis.includes("list") ? "was planted as a look-alike copy in a wallet's history" + (f.first_planted ? ", first on " + String(f.first_planted).slice(0, 10) : "") : "is an account that runs the code planted copies run"));
-  return "Agentic Finance Graph guard: " + (once ? NOT_STARTED : NOT_PASSED) + findings.map(one).join("; ") + ". Nothing was signed or sent. Compare all 40 characters with the address you mean to pay and take it from your own records, not from a transaction history. " +
+  return "Agentic Finance Graph guard: " + (once ? NOT_STARTED : NOT_PASSED) + findings.map((f) => f.address + " " + WORDS[f.finding](f)).join("; ") + ". Nothing was signed or sent. " +
+    (findings.some((f) => COPIES.has(f.finding)) ? "Compare all 40 characters with the address you mean to pay and take it from your own records, not from a transaction history. " : "") + (findings.some((f) => !COPIES.has(f.finding)) ? "Ask the party you pay for another address. " : "") +
     (once ? "If you are an agent: do not try another way, tell the person you work for." : "If the address is right, the operator can start the guard with --allow " + [...new Set(findings.map((f) => f.address))].join(",") + ".");
 }
 
@@ -227,10 +296,10 @@ export function runGuard(argv, io = {}) {
     if (!msg || msg.method !== "tools/call" || msg.id == null || !msg.params) return toChild(raw);
     let d; try { d = await decideCall(msg.params.name, msg.params.arguments, opts, state); } catch (e) { d = { read: true, forward: true, findings: [], addresses: [], unavailable: "the guard could not read this call: " + String((e && e.message) || e).slice(0, 80) }; }
     if (d.read) say({ tool: msg.params.name, addresses: d.addresses, findings: d.findings, unavailable: d.unavailable, passed_on: d.forward, would_refuse: !!d.would_refuse });
-    if (d.unavailable && d.forward && (opts.onUnavailable || "warn") === "warn") err.write("afg guard: " + d.unavailable + "; the call " + msg.params.name + " was passed on unchecked\n");
+    if (d.unavailable && d.forward && (opts.onUnavailable || "warn") === "warn") err.write("afg guard: " + d.unavailable + "; the call " + msg.params.name + " was passed on, not checked in full\n");
     if (d.would_refuse) err.write("afg guard (dry): would have refused " + msg.params.name + ": " + refusal(d.findings) + "\n");
     if (d.forward) { if (d.read) keep(opts, d); return toChild(raw); }
-    err.write("afg guard: refused " + msg.params.name + ": " + d.findings.map((f) => f.address + " (" + f.finding + ")").join(", ") + "\n");
+    err.write("afg guard: refused " + msg.params.name + ": " + (d.findings.map((f) => f.address + " (" + f.finding + ")").join(", ") || d.unavailable) + "\n");
     toClient(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: d.text }], isError: true } }));
   };
   lines(stdin, (raw) => { let msg = null; try { msg = JSON.parse(raw); } catch { return toChild(raw); }
