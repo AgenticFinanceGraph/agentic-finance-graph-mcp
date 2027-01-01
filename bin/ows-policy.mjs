@@ -4,7 +4,8 @@
 
    The engine pipes one PolicyContext (JSON) into this program and reads one PolicyResult (JSON) from it:
        echo '<PolicyContext JSON>' | afg-ows-policy        ->  {"allow": true}  or  {"allow": false, "reason": "..."}
-   It answers one question before the wallet signs: is the address about to be paid a planted look-alike copy?
+   It answers three questions before the wallet signs: is the address about to be paid a planted look-alike copy, did
+   somebody else take that wallet over, and can anybody spend from it at all (the last two since 0.7.0)?
 
    What it reads from the request (Base only, eip155:8453; any other chain is allowed with the reason "not checked"):
      - sign_typed_data: the receiver of an EIP-3009 authorization (TransferWithAuthorization, ReceiveWithAuthorization:
@@ -16,7 +17,10 @@
         (known_payees), an address whose first 3 and last 4 hex characters equal those of a DIFFERENT known payee
         is refused;
      2. one call to https://agenticfinancegraph.com/api/planted (free, no key; the addresses asked are not stored):
-        the address was planted as a look-alike in a wallet's history, or its account runs the code such copies run.
+        the address was planted as a look-alike in a wallet's history, or its account runs the code such copies run;
+        somebody else put a program on that wallet (refused as a receiver and as a spender); nobody can spend from it: a
+        burn address, the contract of a token and the like (refused as a receiver, unless it stands in known_payees; as a
+        spender only a burn address, because a contract everybody uses is an ordinary spender).
 
    config (the policy file's "config" object, passed in as policy_config):
      known_payees   ["0x...", ...]   the wallet's own list of addresses it pays (optional)
@@ -34,6 +38,7 @@ import http from "node:http";
 import https from "node:https";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { inFull, takenOf, deadEndOf, PAYEE_WORDS, ASK_AGAIN } from "./payee-facts.mjs";
 
 const API_DEFAULT = "https://agenticfinancegraph.com";
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -156,10 +161,13 @@ export async function decide(ctx, io = {}) {
         const how = r.list && r.list.planted ? "was planted as a look-alike copy in a wallet's history" + (r.list.first_planted ? ", first on " + String(r.list.first_planted).slice(0, 10) : "") : "is an account that runs the code planted copies run";
         return { allow: false, reason: "Agentic Finance Graph: " + t.address + " (" + t.role + ") " + how + ". Compare all 40 characters with the address you mean, and take it from the party you pay." };
       }
+      /* 0.7.0: taken over counts for whoever would get the money or a right to it; "nobody can spend from it" only for a receiver */
+      const k = takenOf(r), d = deadEndOf(r), f = k || (d && !known.includes(t.address) && (!/^spender/.test(t.role) || d.kind === "burn address") ? d : null);
+      if (f) return { allow: false, reason: "Agentic Finance Graph: " + t.address + " (" + t.role + ") " + PAYEE_WORDS[f.finding](f) + ". " + ASK_AGAIN };
     }
-    const unread = targets.filter((t) => { const r = j.results.find((x) => lower(x.address) === t.address); return !r || r.planted !== false; });
+    const unread = targets.filter((t) => { const r = j.results.find((x) => lower(x.address) === t.address); return !r || r.planted !== false || !inFull(r); });
     if (unread.length) return { ...silent, reason: "Agentic Finance Graph: " + unread.length + " of " + targets.length + " addresses could not be read in full; " + byChoice };
-    return { allow: true, reason: "Agentic Finance Graph: not a planted copy by the list or by the account's code (" + targets.length + " checked). That is all this says." };
+    return { allow: true, reason: "Agentic Finance Graph: not a planted copy by the list or by the account's code, and not on the list of wallets that were taken over (" + targets.length + " checked). That is all this says." };
   } catch (e) {
     return { ...silent, reason: "Agentic Finance Graph: the check failed (" + String((e && e.message) || e).slice(0, 80) + ")" };
   }

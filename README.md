@@ -142,13 +142,14 @@ import { makePayeeHook } from "agentic-finance-graph/bin/x402-payee-hook.mjs";
 client.onBeforePaymentCreation(makePayeeHook());
 ```
 
-It answers three questions and aborts on the first two:
+It answers four questions and aborts on the first three:
 
 1. **At home, with no call:** is the address a look-alike of one this client already paid (the first 3 and the last 4 hex characters equal, a different address)? The hook remembers what it let through; give `knownPayees` for the addresses you pay on purpose.
-2. **One free call** to [`/api/planted`](https://agenticfinancegraph.com/api/planted): was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run ([`payee.facts.v5`](https://agenticfinancegraph.com/def/payee.facts.v5))?
-3. **One free call when the page is known** ([`seller.host.v1`](https://agenticfinancegraph.com/def/seller.host.v1)): does the public directory of x402 services list this site with other pay-to addresses, or this address for another site? Reported in the log; it aborts only if you add `"site_other_addresses"` or `"other_site"` to `abortOn`.
+2. **One free call** to [`/api/planted`](https://agenticfinancegraph.com/api/planted): was the address planted as a look-alike copy in a wallet's history, or does its account run the code such copies run ([`payee.facts.v12`](https://agenticfinancegraph.com/def/payee.facts.v12))?
+3. **In the same answer (0.7.0):** did somebody else take this wallet over, now or before ([`wallet.taken_over.v2`](https://agenticfinancegraph.com/def/wallet.taken_over.v2)), and can anybody spend from this address at all: a burn address or the contract of a token cannot ([`payee.dead_end.v2`](https://agenticfinancegraph.com/def/payee.dead_end.v2))? An address of the second kind that you pay on purpose goes through when it stands in `knownPayees`.
+4. **One free call when the page is known** ([`seller.host.v1`](https://agenticfinancegraph.com/def/seller.host.v1)): does the public directory of x402 services list this site with other pay-to addresses, or this address for another site? Reported in the log; it aborts only if you add `"site_other_addresses"` or `"other_site"` to `abortOn`.
 
-Only the address and the site's host leave the client; the amount, the asset and the path stay. When our service does not answer, the payment goes on and the log says `WARN` (`onUnavailable: "abort"` fails closed). Base only: a payment on another network stops, because it cannot be checked; `onUncheckable: "warn"` lets it go on and says so in the log (0.4.0). A client that is not built on `@x402/core` calls `checkPayee({ payTo, network, resource })` and reads the same answer. "Not planted" is not a statement that an address is safe.
+Only the address and the site's host leave the client; the amount, the asset and the path stay. When our service does not answer, or could not read one of these facts, the payment goes on and the log says `WARN` (`onUnavailable: "abort"` fails closed). Base only: a payment on another network stops, because it cannot be checked; `onUncheckable: "warn"` lets it go on and says so in the log (0.4.0). A client that is not built on `@x402/core` calls `checkPayee({ payTo, network, resource })` and reads the same answer. "Not planted" is not a statement that an address is safe.
 
 For a registered agent the Gate hook below adds the agent's own history, a written policy and a signed receipt. The two can run together.
 
@@ -331,7 +332,9 @@ The third line stands in front of its MCP server. Tried on 25 December 2026 with
 Wallets that follow the [Open Wallet Standard](https://github.com/open-wallet-standard/core)'s policy engine can run a program before every signature: the request goes in as JSON, `{"allow": true}` or `{"allow": false, "reason": "..."}` comes out, inside five seconds. `afg-ows-policy` (in this package, no dependencies) is such a program. Before the wallet signs on Base it reads who would be paid (the receiver of an x402 authorization, of a transfer, of a token transfer; the spender of a permit or an approval) and refuses when that address
 
 - looks like a different address on the wallet's own list (first 3 and last 4 characters; no call to anybody), or
-- was planted as a look-alike copy, or runs the code such copies run (one call to the free check `/api/planted`).
+- was planted as a look-alike copy, or runs the code such copies run (one call to the free check `/api/planted`), or
+- was taken over by somebody else, as a receiver or as a spender (0.7.0, same call), or
+- is an address nobody can spend from, such as a burn address or the contract of a token (0.7.0, same call; as a spender only a burn address, and never one that stands in `known_payees`).
 
 ```
 npm install -g agentic-finance-graph
@@ -351,7 +354,7 @@ which afg-ows-policy        # the absolute path for the policy file
 
 `on_no_answer` is your choice for the moment our service does not answer in time: `allow` (the default; the reason says so) or `deny`. The program always exits 0 with one line of JSON, because the engine reads anything else as a denial. Try it by hand: `echo '{"chain_id":"eip155:8453","request_type":"sign_typed_data","typed_data":{"raw_json":"{\"primaryType\":\"TransferWithAuthorization\",\"message\":{\"to\":\"0x30a6d66a5dbd584275de09df4cda77721272641e\"}}"}}' | afg-ows-policy`.
 
-What it cannot see: a payment inside a call to another contract (a multicall, a smart-account user operation, a router), a chain other than Base, and a copy that nobody has seen planted and whose account holds no known code. A yes is a measurement about an address, never a statement about who holds it; an allow is not a statement that the address is safe. The definition with its blind spots as numbers: [`payee.facts.v5`](https://agenticfinancegraph.com/def/payee.facts.v5).
+What it cannot see: a payment inside a call to another contract (a multicall, a smart-account user operation, a router), a chain other than Base, and a copy that nobody has seen planted and whose account holds no known code. A yes is a measurement about an address, never a statement about who holds it; an allow is not a statement that the address is safe. The definition with its blind spots as numbers: [`payee.facts.v12`](https://agenticfinancegraph.com/def/payee.facts.v12).
 
 ## Carry a Builder Code (optional)
 
