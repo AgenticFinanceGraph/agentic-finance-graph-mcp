@@ -65,7 +65,7 @@ test("look-alike at home: the first 3 and last 4 characters of a different addre
 });
 
 const fakePost = (answer, seen = []) => async (url, body) => { seen.push({ url, body }); if (answer === "down") return null; return (answer.status || 200) === 200 ? answer.body : null; };
-const planted = (a, yes, extra = {}) => ({ status: 200, body: { ok: true, results: [{ address: a, planted: yes, basis: yes ? ["list"] : [], list: { planted: !!yes, first_planted: yes ? "2026-06-13T11:45:49.000Z" : null }, code: { planted: false }, ...extra }] } });
+const planted = (a, yes, extra = {}) => ({ status: 200, body: { ok: true, results: [{ address: a, planted: yes, basis: yes ? ["list"] : [], list: { planted: !!yes, first_planted: yes ? "2026-06-13T11:45:49.000Z" : null }, code: { planted: false }, taken_over: { now: false, before: null }, dead_end: null, ...extra }] } });
 
 test("a planted copy is refused, with the address, the reason and the date", async () => {
   const seen = []; const r = await decide(ctxTyped(x402(COPY)), { post: fakePost(planted(COPY, true), seen), api: "http://x" });

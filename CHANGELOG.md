@@ -1,5 +1,13 @@
 # Changelog
 
+## Package 0.7.0 — January 2027
+
+- **The x402 payee hook and the wallet policy refuse what the guard has refused since 0.6.0.** A wallet that somebody else took over, now or before, and an address nobody can spend from: a burn address, the zero address, the contract of a token. Until now `makePayeeHook` and `afg-ows-policy` asked only whether the address is a planted copy, although the same answer said more ([`wallet.taken_over.v2`](https://agenticfinancegraph.com/def/wallet.taken_over.v2), [`payee.dead_end.v2`](https://agenticfinancegraph.com/def/payee.dead_end.v2)).
+- **You change nothing to get it.** `abortOn` has the two new findings by default, `taken_over` and `dead_end`. If you give your own list, your list decides and the finding stands in the log. An address nobody can spend from goes through when you name it in `knownPayees` (`known_payees` in the policy file); a wallet that was taken over does not, because that can happen to a payee you have paid for a year.
+- **A spender is not a receiver.** An approval for a contract that everybody uses is an ordinary approval and passes; one for a wallet that was taken over, or for a burn address, does not.
+- **What was not read is said.** An answer without these facts is no "no": the hook's log says `WARN` and the policy follows your `on_no_answer`.
+- **One text for all three programs.** The reading and the words stand in `bin/payee-facts.mjs`.
+
 ## Package 0.6.0 — 1 January 2027
 
 - **The guard refuses a wallet that was taken over.** Somebody who gets hold of a wallet's key can put a program on it that hands every payment on at once. A payment to such a wallet is not passed on, neither is one to an address that collects from such wallets, nor one to a wallet on which such a program stood before: whoever put it there had the key. The refusal says which of the three it is and, for the last one, the date it was first seen ([`wallet.taken_over.v2`](https://agenticfinancegraph.com/def/wallet.taken_over.v2)).

@@ -8,7 +8,7 @@ const ctx = (payTo, extra = {}) => ({ selectedRequirements: { scheme: "exact", n
 /* a fetch that answers from a table and records what was asked */
 const fake = (table) => { const asked = []; const f = async (url, init) => { asked.push((init && init.method) + " " + url); const k = Object.keys(table).find((p) => url.includes(p)); const v = k ? table[k] : null;
     if (v instanceof Error) throw v; if (v == null) return { ok: false, status: 404, json: async () => ({}) }; if (typeof v === "number") return { ok: false, status: v, json: async () => ({}) }; return { ok: true, status: 200, json: async () => v }; }; f.asked = asked; return f; };
-const planted = (address, yes, basis = ["list"]) => ({ ok: true, address, planted: yes, basis: yes ? basis : [], list: { planted: yes && basis.includes("list"), first_planted: yes ? "2026-06-06T14:30:45.000Z" : null, last_planted: yes ? "2026-12-11T09:33:41.000Z" : null }, as_of: "2026-12-11T15:00:00.000Z" });
+const planted = (address, yes, basis = ["list"]) => ({ ok: true, address, planted: yes, basis: yes ? basis : [], list: { planted: yes && basis.includes("list"), first_planted: yes ? "2026-06-06T14:30:45.000Z" : null, last_planted: yes ? "2026-12-11T09:33:41.000Z" : null }, taken_over: { now: false, before: null }, dead_end: null, as_of: "2026-12-11T15:00:00.000Z" });
 const seller = (match) => ({ ok: true, host_check: { match }, as_of: "2026-12-11T15:00:00.000Z" });
 
 test("with no options at all: a planted copy aborts, and the reason says what was measured", async () => {

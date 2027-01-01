@@ -1,13 +1,14 @@
 /* x402-payee-hook.mjs — an x402 client hook that needs no account, no registration and no configuration.
    No dependencies: Node 18+ or a browser (global fetch).
 
-   In x402 the server names the address to pay. Before the scheme signs, this hook answers three questions about that
+   In x402 the server names the address to pay. Before the scheme signs, this hook answers four questions about that
    address and lets the operator decide what to do with the answers:
 
      1. at home, with no call to anybody: is it a look-alike of an address this client already paid, or of one on the
         client's own list? (the first 3 and the last 4 hex characters are equal and the address is a different one);
      2. one free call (https://agenticfinancegraph.com/api/planted, no key): was this address planted as a look-alike
         copy in a wallet's history, or does its account run the code such copies run?
+        In the same answer (0.7.0): did somebody else take this wallet over, and can anybody spend from this address at all?
      3. one free call, only when the page being bought is known (https://agenticfinancegraph.com/api/seller): does the
         public directory of x402 services list this site with OTHER pay-to addresses? Reported; it aborts only if you ask.
 
@@ -20,10 +21,14 @@
    checkPayee({ payTo, network, resource }) and read the same answer.
 
    Options (all optional):
-     abortOn        which findings abort. Default ["planted", "lookalike"]. Also known: "site_other_addresses" (the
+     abortOn        which findings abort. Default ["planted", "lookalike", "taken_over", "dead_end"] (the last two since
+                    0.7.0: a wallet that was taken over, and an address nobody can spend from, such as a burn address or
+                    the contract of a token). Also known: "site_other_addresses" (the
                     directory lists this site, or its domain, with other pay-to addresses and not this one) and
                     "other_site" (the directory lists this address for another site).
-     knownPayees    addresses this client pays on purpose; an address on the list is never a look-alike of the list.
+     knownPayees    addresses this client pays on purpose; an address on the list is never a look-alike of the list, and
+                    one nobody can spend from is paid when it stands here. A wallet that was taken over is not: that can
+                    happen to a payee you have paid for a year.
      remember       true (default): the hook keeps, in memory, each address it let through, so that a later look-alike
                     of it is refused. The memory ends with the process; give knownPayees for more.
      site           true (default): ask question 3 when the resource's host is known.
@@ -46,8 +51,11 @@
    For a registered agent, the Gate hook beside this file (x402-gate-hook.mjs) adds the agent's own ledger history, a
    written policy and a signed receipt. The two hooks can run together. */
 
+import { inFull, takenOf, deadEndOf, PAYEE_WORDS, ASK_AGAIN } from "./payee-facts.mjs";
+
 export const API = "https://agenticfinancegraph.com";
-export const FINDINGS = ["planted", "lookalike", "site_other_addresses", "other_site"];
+export const FINDINGS = ["planted", "lookalike", "taken_over", "dead_end", "site_other_addresses", "other_site"];
+export const ABORT_ON = ["planted", "lookalike", "taken_over", "dead_end"];
 export const NETWORK = "eip155:8453";
 const ADDR = /^0x[0-9a-f]{40}$/;
 const lower = (a) => String(a || "").toLowerCase();
@@ -79,10 +87,10 @@ async function getOnce(path, { api = API, fetchImpl = globalThis.fetch, timeoutM
 }
 
 /** The three questions for one address. Never throws: what could not be read is in `unavailable`.
-    Returns { address, network, checked, findings: [..], lookalike_of, planted, site, unavailable: [..] }.
+    Returns { address, network, checked, findings: [..], lookalike_of, planted, taken_over, dead_end, site, unavailable: [..] }.
     homeFirst: when the address is a look-alike of a known payee, answer at once and call nobody. */
 export async function checkPayee({ payTo, network = NETWORK, resource = null, knownPayees = [], site = true, homeFirst = false, api, fetchImpl, timeoutMs } = {}) {
-  const address = lower(payTo), out = { address, network, checked: false, findings: [], lookalike_of: null, planted: null, site: null, unavailable: [] };
+  const address = lower(payTo), out = { address, network, checked: false, findings: [], lookalike_of: null, planted: null, taken_over: null, dead_end: null, site: null, unavailable: [] };
   if (!ADDR.test(address)) { out.findings.push("not_an_address"); return out; }
   if (network !== NETWORK) return out;
   out.checked = true;
@@ -98,6 +106,9 @@ export async function checkPayee({ payTo, network = NETWORK, resource = null, kn
   else {
     out.planted = { value: p.planted, basis: Array.isArray(p.basis) ? p.basis : [], first_planted: (p.list && p.list.first_planted) || null, last_planted: (p.list && p.list.last_planted) || null, as_of: p.as_of || null };
     if (p.planted) out.findings.push("planted");
+    /* 0.7.0, from the same answer. What is not in it was not read, and that is said */
+    const t = takenOf(p), d = deadEndOf(p); if (t) { out.taken_over = t; out.findings.push("taken_over"); } if (d) { out.dead_end = d; if (!known.includes(address)) out.findings.push("dead_end"); }
+    if (!p.planted && !inFull(p)) out.unavailable.push("taken_over");
   }
   if (host) {
     const m = s && !s.failed && s.host_check && typeof s.host_check.match === "string" ? s.host_check.match : null;
@@ -117,13 +128,14 @@ export function reasonOf(r, finding) {
   if (finding === "not_an_address") return "payTo is not an address";
   if (finding === "lookalike") return "Agentic Finance Graph: " + a + " has the first and last characters of " + r.lookalike_of + ", an address this client paid before, and is a different address. Compare all 40 characters.";
   if (finding === "planted") { const p = r.planted || {}; return "Agentic Finance Graph: " + a + " " + (p.basis && p.basis.includes("list") ? "was planted as a look-alike copy in a wallet's history" + (p.first_planted ? ", first on " + String(p.first_planted).slice(0, 10) : "") : "is an account that runs the code planted copies run") + ". Compare all 40 characters with the address you mean, and take it from the party you pay."; }
+  if (finding === "taken_over" || finding === "dead_end") return "Agentic Finance Graph: " + a + " " + PAYEE_WORDS[finding](r[finding]) + ". " + ASK_AGAIN;
   if (finding === "site_other_addresses") return "Agentic Finance Graph: the public directory of x402 services lists " + r.site.host + (r.site.match === "domain_listed_with_other_addresses" ? " (its domain)" : "") + " with other pay-to addresses and not with " + a + ". A site can change its address; ask the seller before you pay.";
   if (finding === "other_site") return "Agentic Finance Graph: the public directory of x402 services lists " + a + " for another site, not for " + r.site.host + ".";
   return "Agentic Finance Graph: " + finding;
 }
 
 export function makePayeeHook(opts = {}) {
-  const abortOn = opts.abortOn || ["planted", "lookalike"];
+  const abortOn = opts.abortOn || ABORT_ON;
   if (!Array.isArray(abortOn)) throw new Error("abortOn must be a list of findings");
   for (const f of abortOn) if (!FINDINGS.includes(f)) throw new Error("unknown finding in abortOn: " + f + "; known: " + FINDINGS.join(", "));
   const onUnavailable = opts.onUnavailable || "warn";
@@ -153,17 +165,18 @@ export function makePayeeHook(opts = {}) {
       log({ ...base, decision: "allow", findings: [], unchecked: true, reason: "WARN " + reason }); return;
     }
     const hit = r.findings.find((f) => abortOn.includes(f));
-    if (hit) { const reason = reasonOf(r, hit); log({ ...base, decision: "abort", findings: r.findings, planted: r.planted, lookalike_of: r.lookalike_of, site: r.site, unavailable: r.unavailable, reason }); return { abort: true, reason }; }
-    /* the planted answer is the one this hook exists for: without it the operator's choice decides */
-    if (r.unavailable.some((u) => u.startsWith("planted")) && abortOn.includes("planted")) {
-      const reason = "Agentic Finance Graph: the planted-copy check did not answer (" + r.unavailable.join("; ") + ")";
+    if (hit) { const reason = reasonOf(r, hit); log({ ...base, decision: "abort", findings: r.findings, planted: r.planted, taken_over: r.taken_over, dead_end: r.dead_end, lookalike_of: r.lookalike_of, site: r.site, unavailable: r.unavailable, reason }); return { abort: true, reason }; }
+    /* the planted answer is the one this hook exists for: without it the operator's choice decides. 0.7.0: the same when it says nothing about a takeover */
+    const silent = r.unavailable.some((u) => u.startsWith("planted")) && abortOn.includes("planted");
+    if (silent || (r.unavailable.includes("taken_over") && abortOn.includes("taken_over"))) {
+      const reason = silent ? "Agentic Finance Graph: the planted-copy check did not answer (" + r.unavailable.join("; ") + ")" : "Agentic Finance Graph: whether " + r.address + " was taken over could not be read";
       /* 0.3.16: past the limit of checks a minute (HTTP 429) an address this hook has not checked before stops; that is not our outage */
       const limited = r.unavailable.some((u) => /HTTP 429/.test(u)) && !seen.has(r.address) && onUnavailable !== "allow";
       if (onUnavailable === "abort" || limited) { const why = limited ? reason + ". The limit of checks a minute is reached, and this address was not checked before." : reason; log({ ...base, decision: "abort", findings: r.findings, unavailable: r.unavailable, reason: why }); return { abort: true, reason: why }; }
       log({ ...base, decision: "allow", findings: r.findings, lookalike_of: r.lookalike_of, site: r.site, unavailable: r.unavailable, reason: onUnavailable === "warn" ? "WARN " + reason : reason });
       return;   /* 0.3.16: an address that was not checked is not remembered as a known one */
     }
-    log({ ...base, decision: "allow", findings: r.findings, planted: r.planted, lookalike_of: r.lookalike_of, site: r.site, unavailable: r.unavailable, reason: r.findings.length ? "found and not in abortOn: " + r.findings.join(", ") : "not a planted copy by the list or by the account's code, and no look-alike of an address paid before. That is all this says." });
+    log({ ...base, decision: "allow", findings: r.findings, planted: r.planted, taken_over: r.taken_over, dead_end: r.dead_end, lookalike_of: r.lookalike_of, site: r.site, unavailable: r.unavailable, reason: r.findings.length ? "found and not in abortOn: " + r.findings.join(", ") : "not a planted copy by the list or by the account's code, not on the list of wallets that were taken over, and no look-alike of an address paid before. That is all this says." });
     if (remember) seen.add(r.address);
   };
 }

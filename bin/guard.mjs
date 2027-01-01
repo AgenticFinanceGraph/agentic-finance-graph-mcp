@@ -61,6 +61,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { decodeEvmTx, lookalike, postJson } from "./ows-policy.mjs";
+import { taken, inFull, takenOf, deadEndOf, PAYEE_WORDS, ASK_AGAIN } from "./payee-facts.mjs";   /* 0.7.0: one reading and one text for all three programs */
 
 export const API = "https://agenticfinancegraph.com";
 /* A tool is read when one of the words of its name is one of these (send_calls, signTypedData, perps_place_order, chain_rpc_request).
@@ -145,16 +146,13 @@ export function partiesIn(name, args) {
 export const addressesIn = (args) => partiesIn("", args).all;
 
 /* What is known about one address, as findings. A burn address is one in every place; the others only as the receiver. */
-const taken = (r) => !!r.taken_over && (r.taken_over.now === true || !!r.taken_over.before);
 function findingsOf(address, r, { paid, pays }) {
   if (r.planted === true) return [{ address, finding: "planted", basis: r.basis || [], first_planted: (r.list && r.list.first_planted) || null }];
   if (pays.has(address)) return [];
-  if (taken(r)) return [{ address, finding: "taken_over", now: r.taken_over.now === true, ...(r.taken_over.takes_from_others ? { takes_from_others: true } : {}), first_seen: (r.taken_over.before && r.taken_over.before.first_seen) || null }];
-  if (r.dead_end && (paid.has(address) || r.dead_end.kind === "burn address")) return [{ address, finding: "dead_end", kind: String(r.dead_end.kind) }];
+  if (taken(r)) return [{ address, ...takenOf(r) }];
+  if (r.dead_end && (paid.has(address) || r.dead_end.kind === "burn address")) return [{ address, ...deadEndOf(r) }];
   return [];
 }
-/* read in full: planted is a yes or a no, and so is taken over. What is missing in the answer was not read; it is no "no" */
-const inFull = (r) => typeof r.planted === "boolean" && (!!r.dead_end || taken(r) || (!!r.taken_over && r.taken_over.now === false));
 
 /* One question. A line that breaks at once is tried a second time, inside the same time limit (0.6.0). */
 async function question(post, url, body, ms) {
@@ -187,22 +185,18 @@ export async function decideCall(name, args, opts = {}, state = { paid: new Set(
 }
 
 const NOT_PASSED = "this call was not passed to the wallet. ", NOT_STARTED = "this command was not started. ";
-const NOBODY = { "zero address": "is the zero address: nobody holds a key for it", "burn address": "is a burn address: nobody holds a key for it, and what arrives stays there for good", "token contract": "is the contract of a token and no receiver: a payment to it is refused by the token or stays there",
-  "shared contract": "is a contract everybody uses to move money and no receiver", "placeholder": "is a placeholder that programs write into a gap: nobody is known to hold a key for it", "part of the blockchain": "is a part of the blockchain itself and belongs to nobody" };
 const day = (t) => String(t).slice(0, 10);
 /* our own words for every finding: a text that came over the line is never handed to the model */
 const WORDS = {
   lookalike: (f) => "has the first and last characters of " + f.of + ", an address this session already used or that is on your list, and is a different address",
   planted: (f) => (f.basis && f.basis.includes("list") ? "was planted as a look-alike copy in a wallet's history" + (f.first_planted ? ", first on " + day(f.first_planted) : "") : "is an account that runs the code planted copies run"),
-  taken_over: (f) => (f.takes_from_others ? "takes in the money of other people's wallets: wallets that somebody else put a program on hand it over to this address" : f.now ? "does not keep what it is paid: a program on this wallet hands the money on at once to an address that takes in the money of other people's wallets"
-    : "was taken over before" + (f.first_seen ? ", first seen on " + day(f.first_seen) : "") + ": somebody else had put a program on this wallet, and that takes a signature of its key"),
-  dead_end: (f) => NOBODY[f.kind] || "is an address nobody is known to be able to spend from",
+  ...PAYEE_WORDS,
 };
 const COPIES = new Set(["lookalike", "planted"]);
 /** The words the model reads in place of the wallet's answer. once: one command, whose words the agent writes itself, so it is not told which option lets it through. */
 export function refusal(findings, once = false) {
   return "Agentic Finance Graph guard: " + (once ? NOT_STARTED : NOT_PASSED) + findings.map((f) => f.address + " " + WORDS[f.finding](f)).join("; ") + ". Nothing was signed or sent. " +
-    (findings.some((f) => COPIES.has(f.finding)) ? "Compare all 40 characters with the address you mean to pay and take it from your own records, not from a transaction history. " : "") + (findings.some((f) => !COPIES.has(f.finding)) ? "Ask the party you pay for another address. " : "") +
+    (findings.some((f) => COPIES.has(f.finding)) ? "Compare all 40 characters with the address you mean to pay and take it from your own records, not from a transaction history. " : "") + (findings.some((f) => !COPIES.has(f.finding)) ? ASK_AGAIN + " " : "") +
     (once ? "If you are an agent: do not try another way, tell the person you work for." : "If the address is right, the operator can start the guard with --allow " + [...new Set(findings.map((f) => f.address))].join(",") + ".");
 }
 
